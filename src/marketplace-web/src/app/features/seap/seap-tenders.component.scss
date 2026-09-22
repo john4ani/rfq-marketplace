@@ -1,0 +1,15 @@
+/* Group 3 additions to Anunțuri SEAP: the „Cum începi” hint, the collapsed manual filters and the AI
+   zero-results actions. The AI assistant panel itself is styled by seap-match-assistant.component.scss. */
+.first-run { display: grid; gap: .9rem; padding: 1.1rem 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); box-shadow: var(--shadow-soft); }
+.first-run > div > strong { font-size: 1rem; }
+.first-run ol { display: grid; gap: .6rem; margin: .6rem 0 0; padding-left: 1.1rem; }
+.first-run li { display: grid; gap: .15rem; color: var(--muted); line-height: 1.45; }
+.first-run li strong { color: var(--ink); }
+.first-run button { justify-self: start; padding: .6rem 1.05rem; border: 0; border-radius: .6rem; color: #fff; background: var(--forest); font: inherit; font-weight: 800; cursor: pointer; }
+details.advanced { display: grid; gap: .7rem; }
+details.advanced > summary { display: grid; gap: .15rem; cursor: pointer; }
+details.advanced > summary strong { font-size: .95rem; }
+details.advanced > summary .hint { color: var(--muted); font-weight: 400; }
+section.state .state-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin-top: .6rem; }
+section.state .state-actions button { min-height: 2.6rem; padding: .6rem 1.05rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--warm-white); color: var(--forest); font: inherit; font-weight: 800; cursor: pointer; }
+section.state .state-actions button:first-child { border: 0; background: var(--forest); color: #fff; }

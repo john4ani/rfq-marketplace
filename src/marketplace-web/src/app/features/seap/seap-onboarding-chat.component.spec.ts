@@ -1,111 +1,77 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { ProfileService } from '../../core/profiles/profile.service';
+import { SeapCriteriaHandoffService } from '../../core/seap/seap-criteria-handoff.service';
 import { SeapService } from '../../core/seap/seap.service';
+import { SeapMatchAssistantComponent } from './seap-match-assistant.component';
 import { SeapOnboardingChatComponent } from './seap-onboarding-chat.component';
 
 @Component({ template: '' })
 class FeedStub {}
 
-describe('SeapOnboardingChatComponent', () => {
-  const company = { id: 'company-1', name: 'SC Test', role: 'Proprietar' as const };
-
-  const clarifying = {
-    clarificationNeeded: true, clarificationQuestion: 'În ce județe cauți licitații?',
-    extractedCpvPrefixes: [], extractedCountyCodes: [], extractedCounties: [], summaryText: null,
-    provider: 'OpenAI', model: 'test', promptVersion: 'test', inputTokens: 1, outputTokens: 1
-  };
-  const ready = {
-    clarificationNeeded: false, clarificationQuestion: null,
-    extractedCpvPrefixes: ['45233000', '45221111'], extractedCountyCodes: ['IS', 'SV', 'BT'],
-    extractedCounties: ['Iași', 'Suceava', 'Botoșani'],
-    summaryText: 'Am identificat interes pentru Lucrări de drumuri și poduri în zona Moldovei.',
-    provider: 'OpenAI', model: 'test', promptVersion: 'test', inputTokens: 1, outputTokens: 1
-  };
-
-  function setup(options: {
-    availability: ReturnType<typeof vi.fn>;
-    matchTenders: ReturnType<typeof vi.fn>;
-    saveMatchProfile?: ReturnType<typeof vi.fn>;
-    companies?: ReturnType<typeof vi.fn>;
-    description?: string;
-  }) {
-    return TestBed.configureTestingModule({
+describe('SeapOnboardingChatComponent (/seap/match wrapper)', () => {
+  function setup(description = '') {
+    const matchTenders = vi.fn().mockReturnValue(of({
+      clarificationNeeded: false, clarificationQuestion: null,
+      extractedCpvPrefixes: ['45233000'], extractedCountyCodes: ['IS'], extractedCounties: ['Iași'],
+      summaryText: null, provider: 'OpenAI', model: 'test', promptVersion: 'test', inputTokens: 1, outputTokens: 1
+    }));
+    const saveMatchProfile = vi.fn();
+    TestBed.configureTestingModule({
       imports: [SeapOnboardingChatComponent],
       providers: [
         provideRouter([{ path: 'seap/tenders', component: FeedStub }]),
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap({ description: options.description ?? '' }) } }
-        },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(description ? { description } : {}) } } },
         {
           provide: SeapService,
           useValue: {
-            matchTenderAvailability: options.availability,
-            matchTenders: options.matchTenders,
-            saveMatchProfile: options.saveMatchProfile ?? vi.fn()
+            matchTenderAvailability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: true })),
+            matchTenders, saveMatchProfile
           }
         },
-        { provide: ProfileService, useValue: { getMyCompanies: options.companies ?? vi.fn().mockReturnValue(of([company])) } }
+        { provide: ProfileService, useValue: { getMyCompanies: vi.fn().mockReturnValue(of([{ id: 'company-1', name: 'SC Test', role: 'Proprietar' }])) } }
       ]
-    }).compileComponents();
-  }
-
-  it('keeps the manual route available when the AI match assistant is unavailable', async () => {
-    setup({ availability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: false })), matchTenders: vi.fn() });
-    const fixture = TestBed.createComponent(SeapOnboardingChatComponent);
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.textContent).toContain('Asistentul de potrivire este indisponibil momentan.');
-    expect(fixture.nativeElement.textContent).toContain('Deschide Anunțuri SEAP');
-  });
-
-  it('clarifies once, shows the synthesis card and saves the filters on confirm', async () => {
-    const matchTenders = vi.fn()
-      .mockReturnValueOnce(of(clarifying))
-      .mockReturnValueOnce(of(ready));
-    const saveMatchProfile = vi.fn().mockReturnValue(of({ companyId: company.id, cpvPrefixes: ready.extractedCpvPrefixes, counties: ready.extractedCounties }));
-    setup({
-      availability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: true })),
-      matchTenders,
-      saveMatchProfile,
-      description: 'Căutăm licitații pentru lucrări de drumuri și poduri în zona Moldovei.'
     });
     const fixture = TestBed.createComponent(SeapOnboardingChatComponent);
     fixture.detectChanges();
+    const assistant = fixture.debugElement.query(By.directive(SeapMatchAssistantComponent))
+      .componentInstance as SeapMatchAssistantComponent;
+    return { fixture, component: fixture.componentInstance, assistant, matchTenders, saveMatchProfile };
+  }
 
-    // Auto-started from the transferred description → first turn asks exactly one question.
+  it('renders the shared assistant with the company context and the deep-linked description', () => {
+    const { assistant, matchTenders } = setup('Căutăm licitații pentru lucrări de drumuri și poduri.');
+
+    expect(assistant).toBeTruthy();
+    expect(assistant.companyId()).toBe('company-1');
+    expect(assistant.initialDescription()).toContain('drumuri');
     expect(matchTenders).toHaveBeenCalledWith(expect.stringContaining('drumuri'), []);
-    expect(fixture.nativeElement.textContent).toContain('În ce județe cauți licitații?');
+  });
 
-    // Answering appends the turn and yields the summary card.
-    expect(fixture.componentInstance.busy()).toBe(false);
-    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[placeholder="Scrie răspunsul"]')!;
-    input.value = 'În Moldova.';
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    const answerButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Răspunde'))!;
-    expect(answerButton.disabled).toBe(false);
-    answerButton.click();
-    fixture.detectChanges();
+  it('hands the accepted criteria to the feed transiently and never writes the profile', () => {
+    const { component, saveMatchProfile } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const handoff = TestBed.inject(SeapCriteriaHandoffService);
 
-    expect(matchTenders).toHaveBeenLastCalledWith(expect.stringContaining('drumuri'),
-      [{ question: 'În ce județe cauți licitații?', answer: 'În Moldova.' }]);
-    const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('45233000');
-    expect(text).toContain('Iași');
-    expect(text).toContain('Moldovei');
+    component.openResults({ cpvPrefixes: ['45233000'], counties: ['Cluj'] });
 
-    const saveButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Salvează filtrele'))!;
-    saveButton.click();
-    await fixture.whenStable();
+    expect(navigate).toHaveBeenCalledWith(['/seap/tenders']);
+    // Single consumption: the feed takes the criteria once; nothing is persisted and nothing is saved.
+    expect(handoff.consume()).toEqual({ cpvPrefixes: ['45233000'], counties: ['Cluj'] });
+    expect(handoff.consume()).toBeNull();
+    expect(saveMatchProfile).not.toHaveBeenCalled();
+  });
 
-    expect(saveMatchProfile).toHaveBeenCalledWith(company.id, ready.extractedCpvPrefixes, ready.extractedCounties);
-    expect(TestBed.inject(Router).url).toBe('/seap/tenders');
+  it('opens the feed when the manual filters are preferred', () => {
+    const { component } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    component.openFeed();
+
+    expect(navigate).toHaveBeenCalledWith(['/seap/tenders']);
   });
 });

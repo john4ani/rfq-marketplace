@@ -1,17 +1,26 @@
 import { registerLocaleData } from '@angular/common';
 import localeRo from '@angular/common/locales/ro';
-import { computed } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { Component, computed } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router, RouterOutlet } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { of, Subject, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { CompanyVaultService, SpecificationBidResult } from '../../core/companies/company-vault.service';
 import { ProfileService } from '../../core/profiles/profile.service';
+import { SeapCriteriaHandoffService } from '../../core/seap/seap-criteria-handoff.service';
 import { SeapService, SeapTender } from '../../core/seap/seap.service';
 import { SupplierSettingsService } from '../../core/suppliers/supplier-settings.service';
 import { SeapTendersComponent } from './seap-tenders.component';
 
 registerLocaleData(localeRo);
+
+/**
+ * Router host for the navigation-state test: the feed must read the transient /seap/match handoff while the
+ * route activates, which only happens when the router itself creates the component.
+ */
+@Component({ selector: 'app-feed-host', template: '<router-outlet />', imports: [RouterOutlet] })
+class FeedHostComponent {}
 
 describe('SeapTendersComponent', () => {
   beforeEach(() => localStorage.setItem('compaspot.language', 'ro'));
@@ -32,6 +41,13 @@ describe('SeapTendersComponent', () => {
     estimatedValue: 1000, currency: 'RON', buyerName: 'Primăria Cluj',
     publicationDate: '2026-08-01T10:00:00Z', deadline: '2026-09-01T10:00:00Z',
     status: 'ReadyForBidding', proposalTitle: null, technicalProposalUrl: null, billOfQuantitiesUrl: null, attachments: []
+  };
+
+  /** Group 3: the embedded AI assistant calls the match endpoints, so every SeapService mock spreads these. */
+  const assistantSeapCalls = {
+    matchTenderAvailability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: true })),
+    matchTenders: vi.fn(),
+    saveMatchProfile: vi.fn()
   };
 
   const profiles = {
@@ -55,12 +71,21 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => isAdmin) } },
         { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
     });
     return TestBed.createComponent(SeapTendersComponent);
+  }
+
+  /**
+   * Group 3: the manual filters are collapsed by default (UX spec §8), so every test that inspects or drives
+   * them opens the section first — exactly like a user would.
+   */
+  function openAdvancedEditing(fixture: ComponentFixture<SeapTendersComponent>) {
+    fixture.componentInstance.advancedFiltersOpen.set(true);
+    fixture.detectChanges();
   }
 
   it('shows SEAP filters only — the marketplace Category filter is not rendered', () => {
@@ -86,6 +111,7 @@ describe('SeapTendersComponent', () => {
     const fixture = setup(listTenders);
     fixture.detectChanges();
 
+    openAdvancedEditing(fixture);
     const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[aria-label="Adaugă prefix CPV"]')!;
     input.value = '45233000';
     input.dispatchEvent(new Event('input'));
@@ -121,7 +147,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profilesWithoutCompany },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => true) } },
         { provide: CompanyVaultService, useValue: { uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -163,7 +189,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => true) } },
         { provide: CompanyVaultService, useValue: { uploadSpecification, generateFromSpecification, getSpecificationProgress, downloadGeneratedFile } }
       ]
@@ -211,7 +237,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => true) } },
         { provide: CompanyVaultService, useValue: { uploadSpecification, generateFromSpecification: vi.fn(), getSpecificationProgress, downloadGeneratedFile: vi.fn() } }
       ]
@@ -245,7 +271,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profilesWithFilters },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -270,7 +296,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders, saveMatchProfile } },
+        { provide: SeapService, useValue: { ...assistantSeapCalls, listTenders, saveMatchProfile } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -278,6 +304,7 @@ describe('SeapTendersComponent', () => {
     const fixture = TestBed.createComponent(SeapTendersComponent);
     fixture.detectChanges();
 
+    openAdvancedEditing(fixture);
     const saveButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find(button => button.textContent?.includes('Salvează filtrele'))!;
     saveButton.click();
@@ -301,7 +328,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profilesWithFilters },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -326,7 +353,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profilesWithFilters },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -342,6 +369,7 @@ describe('SeapTendersComponent', () => {
     select.value = 'Iași';
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
+    openAdvancedEditing(fixture);
     const addButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find(button => button.textContent?.includes('Adaugă') && !button.disabled)!;
     addButton.click();
@@ -366,7 +394,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profilesWithFilters },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -387,6 +415,7 @@ describe('SeapTendersComponent', () => {
     const fixture = setup(listTenders);
     fixture.detectChanges();
 
+    openAdvancedEditing(fixture);
     const searchButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find(button => button.textContent?.includes('Caută în SEAP'))!;
     expect(searchButton).toBeTruthy();
@@ -412,7 +441,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders } },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => true) } },
         { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -465,6 +494,7 @@ describe('SeapTendersComponent', () => {
     const fixture = setup(listTenders);
     fixture.detectChanges();
 
+    openAdvancedEditing(fixture);
     const searchButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find(button => button.textContent?.includes('Caută în SEAP'))!;
     searchButton.click();
@@ -493,7 +523,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders, getTenderByExternalId } },
+        { provide: SeapService, useValue: { listTenders, getTenderByExternalId, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -526,7 +556,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders, getTenderByExternalId } },
+        { provide: SeapService, useValue: { listTenders, getTenderByExternalId, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -558,7 +588,7 @@ describe('SeapTendersComponent', () => {
         provideRouter([]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders, getTenderByExternalId } },
+        { provide: SeapService, useValue: { listTenders, getTenderByExternalId, ...assistantSeapCalls } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
@@ -577,5 +607,213 @@ describe('SeapTendersComponent', () => {
 
     expect((fixture.nativeElement as HTMLElement).textContent ?? '').toContain('nu a fost găsit pe SEAP');
     expect(getTenderByExternalId).toHaveBeenCalledWith('SCN9999999');
+  });
+
+  it('places the AI assistant before the direct-hit lookup and the manual filters', () => {
+    const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
+    fixture.detectChanges();
+
+    const html = (fixture.nativeElement as HTMLElement).innerHTML;
+    const assistant = html.indexOf('app-seap-match-assistant');
+    const directHit = html.indexOf('Număr anunț SEAP (SCN sau CN)');
+    const filters = html.indexOf('aria-label="Filtre anunțuri"');
+
+    expect(assistant).toBeGreaterThan(-1);
+    expect(assistant).toBeLessThan(directHit);
+    expect(directHit).toBeLessThan(filters);
+  });
+
+  it('applies the assistant criteria through the single feed pipeline without writing the profile', () => {
+    const listTenders = vi.fn().mockReturnValue(of([tender]));
+    const saveMatchProfile = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [SeapTendersComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ProfileService, useValue: profiles },
+        { provide: SupplierSettingsService, useValue: settings },
+        {
+          provide: SeapService,
+          useValue: {
+            listTenders, saveMatchProfile,
+            matchTenderAvailability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: true })),
+            matchTenders: vi.fn()
+          }
+        },
+        { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
+        { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
+      ]
+    });
+    const fixture = TestBed.createComponent(SeapTendersComponent);
+    fixture.detectChanges();
+    listTenders.mockClear();
+
+    fixture.componentInstance.applyAiCriteria({ cpvPrefixes: ['45233000', '45233000'], counties: ['Cluj-Napoca', 'Cluj'] });
+    fixture.detectChanges();
+
+    // Same signals → same effect → same load() → same listTenders(), normalized and de-duplicated.
+    expect(listTenders).toHaveBeenCalledTimes(1);
+    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ cpvPrefixes: ['45233000'], counties: ['Cluj'] }));
+    // „Caută licitații” must never write the company profile.
+    expect(saveMatchProfile).not.toHaveBeenCalled();
+  });
+
+  it('keeps the manual filters collapsed until they are revealed', () => {
+    const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
+    fixture.detectChanges();
+
+    const details = (fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.advanced')!;
+    expect(details).toBeTruthy();
+    expect(details.open).toBe(false);
+
+    fixture.componentInstance.revealAdvancedFilters();
+    fixture.detectChanges();
+
+    expect(details.open).toBe(true);
+  });
+
+  it('shows Cum începi only to a first-run user without a company and remembers the dismissal', () => {
+    localStorage.removeItem('compaspot.seap.firstRunHintDismissed');
+    const listTenders = vi.fn().mockReturnValue(of([tender]));
+    TestBed.configureTestingModule({
+      imports: [SeapTendersComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ProfileService, useValue: { getMyCompanies: vi.fn().mockReturnValue(of([])) } },
+        { provide: SupplierSettingsService, useValue: settings },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
+        { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
+        { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
+      ]
+    });
+    const fixture = TestBed.createComponent(SeapTendersComponent);
+    fixture.detectChanges();
+
+    let text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Cum începi');
+    expect(text).toContain('Adaugă firma când vrei să verifici eligibilitatea');
+    expect(text).toContain('Nu este necesar pentru simpla căutare.');
+    // The hint never blocks discovery: the AI assistant stays rendered and usable.
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-seap-match-assistant')).toBeTruthy();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.first-run button')!.click();
+    fixture.detectChanges();
+
+    expect(localStorage.getItem('compaspot.seap.firstRunHintDismissed')).toBe('1');
+    text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).not.toContain('Cum începi');
+    localStorage.removeItem('compaspot.seap.firstRunHintDismissed');
+  });
+
+  it('hides Cum începi for a user who already has a company', () => {
+    const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent ?? '').not.toContain('Cum începi');
+  });
+
+  it('explains an AI search with no matches and offers both recovery actions', () => {
+    const listTenders = vi.fn().mockReturnValue(of<SeapTender[]>([]));
+    const fixture = setup(listTenders, false);
+    fixture.detectChanges();
+
+    fixture.componentInstance.applyAiCriteria({ cpvPrefixes: ['45233000'], counties: ['Cluj'] });
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Nu am găsit licitații care corespund criteriilor.');
+    expect(text).toContain('Filtre active: județe: Cluj');
+
+    const actions = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.state-actions button'));
+    expect(actions.map(button => button.textContent?.trim())).toEqual(['Caută în SEAP', 'Modifică filtrele']);
+
+    actions[1].click();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.advanced')!.open).toBe(true);
+
+    actions[0].click();
+    fixture.detectChanges();
+    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ search: true }));
+  });
+
+  it('lets a user without any company search with AI criteria', () => {
+    const listTenders = vi.fn().mockReturnValue(of([tender]));
+    TestBed.configureTestingModule({
+      imports: [SeapTendersComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ProfileService, useValue: { getMyCompanies: vi.fn().mockReturnValue(of([])) } },
+        { provide: SupplierSettingsService, useValue: settings },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
+        { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
+        { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
+      ]
+    });
+    const fixture = TestBed.createComponent(SeapTendersComponent);
+    fixture.detectChanges();
+    listTenders.mockClear();
+
+    fixture.componentInstance.applyAiCriteria({ cpvPrefixes: ['45233000'], counties: ['Cluj'] });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.companyId()).toBeNull();
+    expect(listTenders).toHaveBeenCalledWith(expect.objectContaining({ cpvPrefixes: ['45233000'], counties: ['Cluj'] }));
+  });
+
+  it('discards a stale live-search response when newer criteria start their own request', () => {
+    const pendingSearch = new Subject<SeapTender[]>();
+    const listTenders = vi.fn()
+      .mockReturnValueOnce(of<SeapTender[]>([tender]))
+      .mockReturnValueOnce(pendingSearch.asObservable())
+      .mockReturnValue(of<SeapTender[]>([tender]));
+    const fixture = setup(listTenders, false);
+    fixture.detectChanges();
+
+    const searchButton = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent?.includes('Caută în SEAP'))!;
+    searchButton.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.searching()).toBe(true);
+
+    // The user applies new AI criteria while the live SEAP search is still in flight.
+    fixture.componentInstance.applyAiCriteria({ cpvPrefixes: ['45233000'], counties: [] });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.searching()).toBe(false);
+
+    // The older request answers last: it must not overwrite the newer criteria result.
+    pendingSearch.next([{ ...tender, id: 'stale-tender', title: 'Rezultat vechi' }]);
+    pendingSearch.complete();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.tenders().some(item => item.id === 'stale-tender')).toBe(false);
+  });
+
+  it('applies the criteria handed over by /seap/match to the very first fetch', async () => {
+    const listTenders = vi.fn().mockReturnValue(of([tender]));
+    TestBed.configureTestingModule({
+      imports: [FeedHostComponent],
+      providers: [
+        provideRouter([{ path: 'seap/tenders', component: SeapTendersComponent }]),
+        { provide: ProfileService, useValue: profiles },
+        { provide: SupplierSettingsService, useValue: settings },
+        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
+        { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
+        { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
+      ]
+    });
+    const fixture = TestBed.createComponent(FeedHostComponent);
+    // The transient handoff of the /seap/match page, consumed once by the feed while the route activates.
+    TestBed.inject(SeapCriteriaHandoffService).provide({ cpvPrefixes: ['45233000'], counties: ['Cluj'] });
+    await TestBed.inject(Router).navigate(['/seap/tenders']);
+    fixture.detectChanges();
+
+    const component = fixture.debugElement.query(By.directive(SeapTendersComponent)).componentInstance as SeapTendersComponent;
+    // The handoff wins over the saved profile filters and seeds the very first request.
+    expect(component.cpvPrefixes()).toEqual(['45233000']);
+    expect(component.counties()).toEqual(['Cluj']);
+    expect(component.aiCriteriaApplied()).toBe(true);
+    expect(listTenders).toHaveBeenCalledWith(expect.objectContaining({ cpvPrefixes: ['45233000'], counties: ['Cluj'] }));
+    // Consumed once — a later visit starts from the saved profile filters again.
+    expect(TestBed.inject(SeapCriteriaHandoffService).consume()).toBeNull();
   });
 });
