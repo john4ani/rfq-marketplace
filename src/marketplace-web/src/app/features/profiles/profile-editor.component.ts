@@ -16,7 +16,7 @@ import { ROMANIAN_COUNTIES } from '../../shared/romanian-counties';
       <label>Telefon *<input formControlName="phoneNumber" placeholder="+40 7xx xxx xxx"></label></fieldset>
       <fieldset><legend>Locația ta</legend><label>Adresă (opțional)<input formControlName="defaultAddress" placeholder="Stradă, număr"></label><div class="form-row"><label>Localitate *<input formControlName="defaultCity"></label>
       <label>Județ *<select formControlName="defaultCounty"><option value="">Alege județul</option>@for (county of counties; track county) { <option [value]="county">{{ county }}</option> }</select></label></div>
-      <label>Țară *<input formControlName="defaultCountry"></label><label>Rază de interes (km) *<input type="number" min="1" max="1000" formControlName="marketRadiusKm"><small>Raza în care vrei în mod normal să vezi piața.</small></label></fieldset>
+      <label>Țară *<input formControlName="defaultCountry"></label><label>Rază de interes (km) *<input type="number" min="1" max="1000" formControlName="marketRadiusKm"><small>Raza în care vrei să vezi anunțurile din jurul localității tale.</small></label></fieldset>
       <div class="form-actions"><button [disabled]="form.invalid || saving()">{{ saving() ? 'Se salvează…' : 'Salvează datele' }}</button></div></form> }
   @if (message()) { <p [class.error]="hasError()" role="status">{{ message() }}</p> }
   </section>`,

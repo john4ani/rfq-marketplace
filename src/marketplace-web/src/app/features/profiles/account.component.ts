@@ -9,8 +9,8 @@ import { TrustSummaryComponent } from './trust-summary.component';
   selector: 'app-account',
   imports: [ProfileEditorComponent, RepresentedCompaniesComponent, TrustSummaryComponent],
   template: `<section class="account-shell">
-    <header><div><p class="eyebrow">Contul meu</p><h1>Datele și relațiile tale în CompaSpot</h1>
-      <p>Contul tău este personal. Poți cumpăra oricând și poți reprezenta una sau mai multe firme.</p></div></header>
+    <header><div><p class="eyebrow">Contul meu</p><h1>Cont</h1>
+      <p>Contul tău este personal. Poți reprezenta una sau mai multe firme.</p></div></header>
     <app-profile-editor />
     <app-represented-companies />
     <app-trust-summary [refreshVersion]="trustVersion()" />

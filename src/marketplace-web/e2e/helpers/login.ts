@@ -6,9 +6,9 @@ import { requireEnv } from '../config';
  *
  * The flow matches the current Romanian-first UI on /sign-in:
  * an e-mail and a password field, then the „Autentificare" submit button. After a
- * successful login the SPA navigates away from /sign-in to /dashboard (which the
- * marketplace guard redirects to /seap/tenders when the marketplace flag is off), so
- * the helper waits for the authenticated shell (`.app-frame`) instead of a fixed route.
+ * successful login the SPA leaves /sign-in for the feature-flag-aware authenticated home
+ * (Anunțuri SEAP when the marketplace flag is off, the marketplace dashboard when it is
+ * on), so the helper waits for the authenticated shell (`.app-frame`) instead of a fixed route.
  */
 export async function signIn(page: Page): Promise<void> {
   const env = requireEnv();

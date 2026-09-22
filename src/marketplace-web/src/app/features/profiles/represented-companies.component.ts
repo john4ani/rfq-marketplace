@@ -10,7 +10,7 @@ import { ProfileService, RepresentedCompany } from '../../core/profiles/profile.
       <p>O firmă rămâne separată de contul tău personal. O alegi doar când o acțiune are nevoie de acest context.</p></div>
     @if (loading()) { <p role="status">Se încarcă firmele…</p> }
     @else if (failed()) { <div class="profile-load-error" role="alert"><p>Firmele nu au putut fi încărcate acum.</p><button type="button" (click)="load()">Încearcă din nou</button></div> }
-    @else if (!companies().length) { <div class="empty-state"><div><strong>Nu reprezinți încă nicio firmă în CompaSpot.</strong><p>Poți continua să cumperi sau îți poți adăuga firma pentru a vedea oportunități relevante.</p></div><a routerLink="/account/company/new">Adaugă firma</a></div> }
+    @else if (!companies().length) { <div class="empty-state"><div><strong>Nu reprezinți încă nicio firmă în CompaSpot.</strong><p>Poți căuta licitații SEAP și fără firmă. Adaugă firma când vrei să verifici eligibilitatea.</p></div><a routerLink="/account/company/new">Adaugă firma</a></div> }
     @else { <ul class="company-list">@for (company of companies(); track company.id) { <li><div><strong>{{ company.name }}</strong><span>{{ company.role }}</span></div><a [routerLink]="['/account/company', company.id]">Vezi firma</a></li> }</ul><p class="single-company-note">Momentan este suportată o singură firmă per cont. Poți edita firma existentă, dar nu adăuga alta în acest cont.</p> }
   </section>`,
   styleUrl: './represented-companies.component.scss',

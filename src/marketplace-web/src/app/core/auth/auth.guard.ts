@@ -1,20 +1,28 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, Router, RouterStateSnapshot } from '@angular/router';
 import { AuthService } from './auth.service';
 import { FeaturesService } from '../features/features.service';
 
-export const authGuard: CanActivateFn = async () => {
+/** Sign-in URL that preserves the deep link the user was trying to open. SignInComponent re-validates the
+ *  value (internal, single-slash path only) before navigating, so the guard can pass the router URL verbatim. */
+const signInUrl = (router: Router, state: RouterStateSnapshot) =>
+  router.createUrlTree(['/sign-in'], { queryParams: { returnUrl: state.url } });
+
+export const authGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   await auth.initialize();
-  return auth.isAuthenticated() || router.createUrlTree(['/sign-in']);
+  return auth.isAuthenticated() || signInUrl(router, state);
 };
 
 export const guestOnlyGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);
+  const features = inject(FeaturesService);
   const router = inject(Router);
   await auth.initialize();
-  return !auth.isAuthenticated() || router.createUrlTree(['/dashboard']);
+  if (!auth.isAuthenticated()) return true;
+  await features.initialize();
+  return router.createUrlTree([features.authenticatedHomePath()]);
 };
 
 /**
@@ -29,18 +37,20 @@ export const marketplaceGuard: CanActivateFn = async () => {
   return features.marketplaceEnabled() || router.createUrlTree(['/seap/tenders']);
 };
 
-export const administratorGuard: CanActivateFn = async () => {
-  const auth=inject(AuthService);
-  const router=inject(Router);
+export const administratorGuard: CanActivateFn = async (_route, state) => {
+  const auth = inject(AuthService);
+  const features = inject(FeaturesService);
+  const router = inject(Router);
   await auth.initialize();
-  return !auth.isAuthenticated()
-    ? router.createUrlTree(['/sign-in'])
-    : auth.isAdministrator() || router.createUrlTree(['/dashboard']);
+  if (!auth.isAuthenticated()) return signInUrl(router, state);
+  if (auth.isAdministrator()) return true;
+  await features.initialize();
+  return router.createUrlTree([features.authenticatedHomePath()]);
 };
 
-export const buyerGuard: CanActivateFn = async () => {
+export const buyerGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   await auth.initialize();
-  return auth.isAuthenticated() || router.createUrlTree(['/sign-in']);
+  return auth.isAuthenticated() || signInUrl(router, state);
 };

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import { FeaturesService } from '../../core/features/features.service';
 import { ProfileService, AccountTrustSummary } from '../../core/profiles/profile.service';
 
 @Component({
@@ -8,7 +9,7 @@ import { ProfileService, AccountTrustSummary } from '../../core/profiles/profile
     @if (loading()) { <p role="status">Se încarcă starea contului…</p> }
     @else if (summary()) { <p class="trust-explainer">Arătăm doar fapte verificabile, nu scoruri sau evaluări publice.</p>
       <dl class="trust-facts"><div><dt>Profil complet</dt><dd>{{ summary()!.profileCompletenessPercent }}%</dd></div><div><dt>E-mail</dt><dd>{{ summary()!.emailVerified ? 'Confirmat' : 'Neconfirmat' }}</dd></div><div><dt>Telefon</dt><dd>{{ summary()!.phoneVerified ? 'Confirmat' : 'Neconfirmat' }}</dd></div>@if(summary()!.roles.includes('Supplier')) { <div><dt>Companie</dt><dd>{{ summary()!.companyVerified ? 'Verificată' : 'Neconfirmată' }}</dd></div> }</dl>
-      <p class="trust-explainer">Activitate: {{ summary()!.publishedRequests }} cereri publicate · {{ summary()!.submittedOffers }} oferte trimise@if(summary()!.selectedOffers) { · {{ summary()!.selectedOffers }} oferte selectate }</p>
+      @if (features.marketplaceEnabled()) { <p class="trust-explainer">Activitate: {{ summary()!.publishedRequests }} cereri publicate · {{ summary()!.submittedOffers }} oferte trimise@if(summary()!.selectedOffers) { · {{ summary()!.selectedOffers }} oferte selectate }</p> }
       @if (!summary()!.emailVerified) { <button type="button" class="secondary" (click)="requestEmailConfirmation()" [disabled]="sendingEmail()">{{ sendingEmail() ? 'Se trimite…' : 'Trimite e-mailul de confirmare' }}</button> }
       @if (!summary()!.phoneVerified || (summary()!.roles.includes('Supplier') && !summary()!.companyVerified)) {
         <section class="verification-actions" aria-label="Acțiuni de verificare">
@@ -23,7 +24,7 @@ import { ProfileService, AccountTrustSummary } from '../../core/profiles/profile
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class TrustSummaryComponent {
-  private readonly profiles = inject(ProfileService); readonly refreshVersion = input(0); readonly summary = signal<AccountTrustSummary | null>(null); readonly loading = signal(true); readonly sendingEmail = signal(false); readonly emailMessage = signal(''); readonly emailError = signal(false);
+  private readonly profiles = inject(ProfileService); readonly features = inject(FeaturesService); readonly refreshVersion = input(0); readonly summary = signal<AccountTrustSummary | null>(null); readonly loading = signal(true); readonly sendingEmail = signal(false); readonly emailMessage = signal(''); readonly emailError = signal(false);
   constructor() { effect(() => { this.refreshVersion(); this.load(); }); }
   load(): void { this.loading.set(true); this.summary.set(null); this.profiles.getTrustSummary().subscribe({ next: value => { this.summary.set(value); this.loading.set(false); }, error: () => this.loading.set(false) }); }
   requestEmailConfirmation(): void { this.sendingEmail.set(true); this.emailMessage.set(''); this.profiles.requestEmailConfirmation().subscribe({ next: result => { this.sendingEmail.set(false); this.emailError.set(!result.emailSent && !result.alreadyConfirmed); this.emailMessage.set(result.alreadyConfirmed ? 'Adresa de e-mail este deja confirmată.' : result.emailSent ? 'Ți-am trimis e-mailul de confirmare. Deschide linkul pentru a actualiza starea contului.' : 'E-mailul de confirmare nu a fost trimis. Încearcă mai târziu.'); }, error: () => { this.sendingEmail.set(false); this.emailError.set(true); this.emailMessage.set('E-mailul nu a putut fi trimis acum. Încearcă mai târziu.'); } }); }

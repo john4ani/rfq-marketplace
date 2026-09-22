@@ -69,7 +69,7 @@ export const translations: Readonly<Record<string, string>> = {
   'Arată parolele': 'Show passwords',
 
   // Auth — registration
-  'Creezi un cont CompaSpot. Poți începe o cerere imediat; firma se adaugă doar când vrei să răspunzi la oportunități.': 'You are creating a CompaSpot account. You can start a request right away; the company is added only when you want to respond to opportunities.',
+  'Creezi un cont CompaSpot. Poți căuta licitații publice SEAP imediat; firma se adaugă doar când vrei să ofertezi.': 'You are creating a CompaSpot account. You can search public SEAP tenders right away; the company is added only when you want to bid.',
   'Folosește o adresă de e-mail pe care o poți reține.': 'Use an e-mail address you will remember.',
   'Folosește cel puțin 8 caractere. Nu sunt obligatorii simboluri sau litere mari.': 'Use at least 8 characters. Symbols or capital letters are not required.',
   'Se creează contul…': 'Creating the account…',
@@ -201,6 +201,26 @@ export const translations: Readonly<Record<string, string>> = {
   'Vezi': 'See',
   'Termenii și Condițiile': 'Terms and Conditions',
   'Redactare ofertă tehnică SEAP — CompaSpot AI': 'Draft technical SEAP offers — CompaSpot AI',
+
+  // SEAP-first entry funnel — registration + sign-in (UX spec §4, §5)
+  'Creează-ți contul': 'Create your account',
+  'Poți începe să cauți licitații SEAP imediat. Firma se adaugă atunci când vrei să verifici eligibilitatea sau să ofertezi.': 'You can start searching SEAP tenders right away. The company is added when you want to check eligibility or bid.',
+  'Introdu o adresă de e-mail validă.': 'Enter a valid e-mail address.',
+  'Parola trebuie să aibă cel puțin 8 caractere.': 'The password must be at least 8 characters long.',
+  'Cont creat': 'Account created',
+  'Contul tău a fost creat. Autentifică-te pentru a continua.': 'Your account has been created. Sign in to continue.',
+  'Există deja un cont asociat acestei adrese de e-mail.': 'An account already exists for this e-mail address.',
+  'Nu am putut crea contul. Verifică conexiunea și încearcă din nou.': 'We could not create the account. Check your connection and try again.',
+  'Au fost prea multe încercări. Așteaptă un minut și încearcă din nou.': 'Too many attempts. Wait a minute and try again.',
+  'Se autentifică…': 'Signing in…',
+  'Ai uitat parola?': 'Forgot your password?',
+  'E-mailul sau parola nu sunt corecte.': 'The e-mail or password are not correct.',
+  'Autentificarea nu a putut fi finalizată.': 'Sign in could not be completed.',
+
+  // Company page (Firma) — SEAP-only completion
+  'Firma a fost adăugată. Poți începe căutarea de licitații SEAP.': 'The company has been added. You can start searching SEAP tenders.',
+  'Nișa SEAP (coduri CPV și județe) și raza de interes se setează mai jos.': 'The SEAP niche (CPV codes and counties) and the interest radius are configured below.',
+  'Ești proprietarul firmei în CompaSpot. Setează nișa SEAP pentru a primi anunțuri potrivite.': 'You are the owner of the company in CompaSpot. Set the SEAP niche so matching notices reach it.',
 
   // Document Repository (Company Vault) readiness prompt
   'Depozit de Documente pentru ofertare automată': 'Document Repository for automatic bidding',

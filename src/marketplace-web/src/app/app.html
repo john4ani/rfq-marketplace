@@ -1,7 +1,7 @@
 @if (auth.isAuthenticated() && !isAuthRoute()) {
   <div class="app-frame">
     <header class="app-masthead">
-      <a class="brand" [routerLink]="features.marketplaceEnabled() ? ['/dashboard'] : ['/seap/tenders']" [attr.aria-label]="i18n.t('CompaSpot — Acasă')">
+      <a class="brand" [routerLink]="features.authenticatedHomePath()" [attr.aria-label]="i18n.t('CompaSpot — Acasă')">
         <svg class="brand-logo" aria-hidden="true" viewBox="0 0 64 64">
           <circle class="brand-person" cx="16" cy="14" r="7" />
           <circle class="brand-person" cx="48" cy="14" r="7" />
