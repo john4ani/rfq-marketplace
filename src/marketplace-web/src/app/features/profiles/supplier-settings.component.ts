@@ -168,7 +168,9 @@ export class SupplierSettingsComponent {
 
 
   constructor() {
-    this.loadCategories();
+    // The marketplace catalogue is not part of a SEAP-only session — never request it when the flag is off.
+    if (this.features.marketplaceEnabled()) this.loadCategories();
+    else this.loadingCategories.set(false);
     effect(() => {
       const id = this.companyId() || this.auth.session()?.userId;
       if (!id) return;
@@ -259,14 +261,18 @@ export class SupplierSettingsComponent {
   }
 
   private loadSupplierSettings(id: string): void {
-    this.settings.getSupplierCategories(id).subscribe({
-      next: result => this.selectedCategoryIds.set(result.categoryIds),
-      error: error => { if (error.status !== 404) { this.categoryError.set(true); this.categoryMessage.set('Selecția de categorii nu a putut fi încărcată.'); } }
-    });
-    this.settings.getDeliverySettings(id).subscribe({
-      next: result => { this.deliveryForm.patchValue(result); this.selectedCounties.set(result.counties); },
-      error: error => { if (error.status !== 404) { this.deliveryError.set(true); this.deliveryMessage.set('Setările de livrare nu au putut fi încărcate.'); } }
-    });
+    // Marketplace catalogue/delivery settings are fetched only when the marketplace owns them; the SEAP
+    // niche and the SEAP interest radius always load — they are the SEAP-relevant company profile data.
+    if (this.features.marketplaceEnabled()) {
+      this.settings.getSupplierCategories(id).subscribe({
+        next: result => this.selectedCategoryIds.set(result.categoryIds),
+        error: error => { if (error.status !== 404) { this.categoryError.set(true); this.categoryMessage.set('Selecția de categorii nu a putut fi încărcată.'); } }
+      });
+      this.settings.getDeliverySettings(id).subscribe({
+        next: result => { this.deliveryForm.patchValue(result); this.selectedCounties.set(result.counties); },
+        error: error => { if (error.status !== 404) { this.deliveryError.set(true); this.deliveryMessage.set('Setările de livrare nu au putut fi încărcate.'); } }
+      });
+    }
     this.profiles.getSupplier(id).subscribe({
       next: profile => {
         this.seapCpvPrefixes.set(profile.seapCpvPrefixes ?? []);

@@ -22,7 +22,7 @@ describe('CompanyDetailsComponent', () => {
     longitude: null, marketRadiusKm: 30, description: null, approvalStatus: 'Approved', isActive: true
   };
 
-  function mount() {
+  function mount(marketplaceEnabled = false) {
     TestBed.configureTestingModule({
       imports: [CompanyDetailsComponent],
       providers: [
@@ -39,7 +39,7 @@ describe('CompanyDetailsComponent', () => {
         { provide: CompanyVaultService, useValue: { list: () => of([]) } },
         { provide: CompanyQualificationService, useValue: { get: () => of({ legal: null, experience: [], certificates: [], personnel: [] }) } },
         // SEAP-first MVP: the marketplace is hidden, so Firma shows only the SEAP niche + interest radius.
-        { provide: FeaturesService, useValue: { marketplaceEnabled: computed(() => false) } },
+        { provide: FeaturesService, useValue: { marketplaceEnabled: computed(() => marketplaceEnabled) } },
         { provide: SeapService, useValue: { saveMatchProfile: vi.fn().mockReturnValue(of({ companyId: 'company-1', cpvPrefixes: [], counties: [] })) } }
       ]
     });
@@ -124,6 +124,24 @@ describe('CompanyDetailsComponent', () => {
     fixture.detectChanges();
 
     expect(saveMatchProfile).toHaveBeenCalledWith('company-1', ['45233000'], ['Cluj']);
+  });
+
+  it('hides the marketplace company links while the marketplace is off', () => {
+    const fixture = mount(false);
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).not.toContain('Oportunități pentru firma mea');
+    expect(text).not.toContain('Ofertele firmei');
+  });
+
+  it('keeps the marketplace company links while the marketplace is on', () => {
+    const fixture = mount(true);
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Oportunități pentru firma mea');
+    expect(text).toContain('Ofertele firmei');
   });
 
   it('shows the free-generation grant action on the company profile for administrators and calls the registry', () => {

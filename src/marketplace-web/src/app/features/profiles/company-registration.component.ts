@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { FeaturesService } from '../../core/features/features.service';
 import { ProfileService, RepresentedCompany, SupplierProfile } from '../../core/profiles/profile.service';
 import { CategoryOption, SupplierSettingsService } from '../../core/suppliers/supplier-settings.service';
 import { ROMANIAN_COUNTIES } from '../../shared/romanian-counties';
@@ -14,7 +15,7 @@ import { SupplierSettingsComponent } from './supplier-settings.component';
   template: `<section class="registration-shell">
     <a class="back" routerLink="/account">← Înapoi la cont</a>
     <header><p class="eyebrow">Firma ta</p><h1>{{ existingCompany() ? 'Editează firma' : 'Adaugă firma' }}</h1>
-      <p>Contul tău personal rămâne același și îl poți folosi în continuare pentru achiziții.</p></header>
+      <p>Datele firmei sunt folosite pentru verificarea eligibilității și pregătirea ofertelor.</p></header>
 
     @if (existingCompany()) {
       <div class="single-company-banner" role="status">
@@ -25,20 +26,36 @@ import { SupplierSettingsComponent } from './supplier-settings.component';
 
     @if (!createdCompany()) {
       <form class="company-form" [formGroup]="form" (ngSubmit)="createCompany()" novalidate>
-        <div class="section-heading"><div><p class="eyebrow">Date esențiale</p><h2>Identitate și contact</h2></div>
-          <p>Completează doar informațiile necesare pentru ca firma să poată răspunde oportunităților.</p></div>
+        <section class="form-section">
+        <div class="section-heading"><div><p class="eyebrow">Identitate</p><h2>Datele firmei</h2></div>
+          <p>Datele de identificare ale firmei. Județul sediului este folosit pentru potrivirea anunțurilor SEAP.</p></div>
         <div class="form-grid">
           <label class="wide">Denumirea firmei *<input formControlName="tradingName" autocomplete="organization" placeholder="Ex: Firma Mea SRL"></label>
-          <label>Număr de înregistrare *<input formControlName="companyRegistrationNumber" placeholder="Ex: J33/123/2026"></label>
-          <label>Persoană de contact *<input formControlName="contactPerson" autocomplete="name"></label>
-          <label>E-mail de contact *<input type="email" formControlName="contactEmail" autocomplete="email"></label>
-          <label>Telefon *<input formControlName="phoneNumber" autocomplete="tel" placeholder="+40 7xx xxx xxx"></label>
+          <label>Număr de înregistrare *<input formControlName="companyRegistrationNumber" placeholder="Ex: J33/123/2026"><small>Numărul din registrul comerțului (J-number).</small></label>
+          <label>CUI<input formControlName="taxIdentifier" placeholder="Ex: 12345678"><small>Opțional dacă firma nu are un CUI activ.</small></label>
           <label class="wide">Adresă *<input formControlName="address" autocomplete="street-address"></label>
           <label>Localitate *<input formControlName="city" autocomplete="address-level2" placeholder="Sat, comună, oraș sau municipiu"></label>
           <label>Județ *<select formControlName="county" autocomplete="address-level1"><option value="">Alege județul</option>@for (county of counties; track county) { <option [value]="county">{{ county }}</option> }</select></label>
           <label>Țară *<input formControlName="country" autocomplete="country-name"></label>
-          <label>Rază de interes (km) *<input type="number" min="1" max="1000" formControlName="marketRadiusKm"><small>Raza în care firma vrea în mod normal să vadă oportunități.</small></label>
         </div>
+        </section>
+        <section class="form-section">
+        <div class="section-heading"><div><p class="eyebrow">Contact</p><h2>Persoana de contact</h2></div>
+          <p>Cine răspunde pentru firma aceasta.</p></div>
+        <div class="form-grid">
+          <label class="wide">Persoană de contact *<input formControlName="contactPerson" autocomplete="name"></label>
+          <label>E-mail de contact *<input type="email" formControlName="contactEmail" autocomplete="email"></label>
+          <label>Telefon *<input formControlName="phoneNumber" autocomplete="tel" placeholder="+40 7xx xxx xxx"></label>
+        </div>
+        </section>
+        <section class="form-section">
+        <div class="section-heading"><div><p class="eyebrow">Profil SEAP</p><h2>Raza de interes</h2></div>
+          <p>Raza în care firma vrea să vadă anunțuri SEAP, măsurată din județul sediului. Nișa SEAP (coduri CPV și județe) se completează după salvarea firmei.</p></div>
+        <div class="form-grid">
+          <label>Rază de interes (km) *<input type="number" min="1" max="1000" formControlName="marketRadiusKm"></label>
+        </div>
+        </section>
+        @if (features.marketplaceEnabled()) {
         <section class="category-selection" aria-labelledby="company-categories-heading">
           <div class="section-heading"><div><p class="eyebrow">Ce oferă firma</p><h2 id="company-categories-heading">Categorii de produse</h2></div>
             <p>Alege una sau mai multe categorii de produse ori servicii pentru care firma poate răspunde.</p></div>
@@ -55,6 +72,8 @@ import { SupplierSettingsComponent } from './supplier-settings.component';
           <p class="field-help">Poți alege mai multe categorii. Ele ajută CompaSpot să arate firmei doar oportunități relevante.</p>
           @if (!loadingCategories() && !categoriesLoadFailed() && selectedCategoryIds().length === 0) { <p class="field-error">Alege cel puțin o categorie de produse sau servicii.</p> }
         </section>
+        }
+        @if (features.marketplaceEnabled()) {
         <section class="category-selection" aria-labelledby="company-areas-heading">
           <div class="section-heading"><div><p class="eyebrow">Unde activează firma</p><h2 id="company-areas-heading">Județe deservite</h2></div>
             <p>Alege toate județele în care firma poate răspunde cererilor.</p></div>
@@ -70,22 +89,32 @@ import { SupplierSettingsComponent } from './supplier-settings.component';
           <p class="field-help">Poți selecta mai multe județe. Localitatea sediului nu limitează zona în care firma activează.</p>
           @if (!nationwideDelivery() && selectedCounties().length === 0) { <p class="field-error">Alege cel puțin un județ sau activarea în toată România.</p> }
         </section>
+        }
         <details><summary>Informații opționale</summary><div class="form-grid optional-fields">
           <label>Cod fiscal<input formControlName="taxIdentifier"></label>
           <label>Website<input formControlName="website" placeholder="https://firma.ro"></label>
           <label class="wide">Descriere scurtă<textarea rows="3" formControlName="description" placeholder="Ce produse sau servicii oferă firma?"></textarea></label>
         </div></details>
         @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
-        <div class="form-actions"><button type="submit" [disabled]="form.invalid || saving() || loadingCategories() || categoriesLoadFailed() || selectedCategoryIds().length === 0 || (!nationwideDelivery() && selectedCounties().length === 0)">{{ saving() ? 'Se adaugă…' : 'Adaugă firma' }}</button></div>
+        <div class="form-actions"><button type="submit" [disabled]="form.invalid || saving() || setupIncomplete()">{{ saving() ? 'Se salvează…' : 'Salvează firma' }}</button></div>
       </form>
     } @else {
-      <section class="created-state" role="status"><span aria-hidden="true">✓</span><div><strong>{{ createdCompany()!.tradingName }} a fost adăugată.</strong>
-        <p>Ești proprietarul firmei în CompaSpot. Completează ce oferă și unde lucrează pentru potriviri relevante.</p></div></section>
+      <section class="created-state" role="status"><span aria-hidden="true">✓</span><div><strong>Firma a fost adăugată.</strong>
+        <p>{{ createdHint() }}</p></div></section>
       @if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
-      <section class="setup-progress" aria-label="Progres configurare firmă"><div class="complete"><span>✓</span><strong>Firma și contactul</strong></div><div [class.complete]="categoriesConfigured()"><span>{{ categoriesConfigured() ? '✓' : '2' }}</span><strong>Produse și servicii</strong></div><div [class.complete]="deliveryConfigured()"><span>{{ deliveryConfigured() ? '✓' : '3' }}</span><strong>Zonă de lucru</strong></div></section>
+      <section class="setup-progress" aria-label="Progres configurare firmă"><div class="complete"><span>✓</span><strong>Firma și contactul</strong></div>
+        @if (features.marketplaceEnabled()) {
+          <div [class.complete]="categoriesConfigured()"><span>{{ categoriesConfigured() ? '✓' : '2' }}</span><strong>Produse și servicii</strong></div>
+          <div [class.complete]="deliveryConfigured()"><span>{{ deliveryConfigured() ? '✓' : '3' }}</span><strong>Zonă de lucru</strong></div>
+        }
+      </section>
       <app-supplier-settings [companyId]="createdCompany()!.id" (categoriesSaved)="categoriesConfigured.set(true)" (deliverySaved)="deliveryConfigured.set(true)" />
-      <section class="continue-card"><div><strong>{{ matchingReady() ? 'Firma este pregătită pentru potriviri.' : 'Poți continua și completa setările mai târziu.' }}</strong>
-        <p>Oportunitățile relevante depind de categoriile și zona salvate.</p></div>@if(returnUrl){<a [routerLink]="returnUrl">Revino la invitație →</a>}@else{<a [routerLink]="'/opportunities'" [queryParams]="{ companyId: createdCompany()!.id }">Vezi oportunitățile →</a>}</section>
+      <section class="continue-card"><div><strong>{{ continueMessage() }}</strong>
+        <p>{{ continueHint() }}</p></div>
+        @if (returnUrl) { <a [routerLink]="returnUrl">Revino la invitație →</a> }
+        @else if (features.marketplaceEnabled()) { <a [routerLink]="'/opportunities'" [queryParams]="{ companyId: createdCompany()!.id }">Vezi oportunitățile →</a> }
+        @else { <a routerLink="/seap/tenders">Vezi anunțurile SEAP →</a> }
+      </section>
     }
   </section>`,
   styleUrl: './company-registration.component.scss',
@@ -95,6 +124,9 @@ export class CompanyRegistrationComponent {
   private readonly auth = inject(AuthService);
   private readonly profiles = inject(ProfileService);
   private readonly supplierSettings = inject(SupplierSettingsService);
+  /** Marketplace catalogue/delivery setup is optional while the marketplace is off: a SEAP user registers
+   *  the company with its identity, contact data and residence county, then tunes the SEAP niche. */
+  readonly features = inject(FeaturesService);
   readonly returnUrl = inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl')?.startsWith('/supplier-invitations/') ? inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl') : null;
   private readonly prefillCompanyName = inject(ActivatedRoute).snapshot.queryParamMap.get('companyName');
   readonly counties = ROMANIAN_COUNTIES;
@@ -106,6 +138,21 @@ export class CompanyRegistrationComponent {
   readonly categoriesConfigured = signal(false);
   readonly deliveryConfigured = signal(false);
   readonly matchingReady = computed(() => this.categoriesConfigured() && this.deliveryConfigured());
+  /** True while a MARKETPLACE requirement (product categories and/or delivery counties) is still unsatisfied.
+   *  It never blocks company creation in SEAP-only mode, where those concepts are not part of the workflow. */
+  readonly setupIncomplete = computed(() => this.features.marketplaceEnabled()
+    && (this.loadingCategories() || this.categoriesLoadFailed()
+      || this.selectedCategoryIds().length === 0
+      || (!this.nationwideDelivery() && this.selectedCounties().length === 0)));
+  readonly continueMessage = computed(() => this.features.marketplaceEnabled()
+    ? (this.matchingReady() ? 'Firma este pregătită pentru potriviri.' : 'Poți continua și completa setările mai târziu.')
+    : 'Firma a fost adăugată. Poți începe căutarea de licitații SEAP.');
+  readonly continueHint = computed(() => this.features.marketplaceEnabled()
+    ? 'Oportunitățile relevante depind de categoriile și zona salvate.'
+    : 'Nișa SEAP (coduri CPV și județe) și raza de interes se setează mai jos.');
+  readonly createdHint = computed(() => this.features.marketplaceEnabled()
+    ? 'Ești proprietarul firmei în CompaSpot. Completează ce oferă și unde lucrează pentru potriviri relevante.'
+    : 'Ești proprietarul firmei în CompaSpot. Setează nișa SEAP pentru a primi anunțuri potrivite.');
   readonly categories = signal<CategoryOption[]>([]);
   readonly selectedCategoryIds = signal<string[]>([]);
   readonly selectedCounties = signal<string[]>([]);
@@ -134,7 +181,8 @@ export class CompanyRegistrationComponent {
   });
 
   constructor() {
-    this.loadCategories();
+    if (this.features.marketplaceEnabled()) this.loadCategories();
+    else this.loadingCategories.set(false);
     this.loadExistingCompany();
   }
 
@@ -169,7 +217,9 @@ export class CompanyRegistrationComponent {
     if (!userId || this.form.invalid || this.saving()) return;
     this.saving.set(true); this.error.set('');
     this.profiles.saveSupplier(userId, this.form.getRawValue()).subscribe({
-      next: company => this.saveInitialCategories(company),
+      // The marketplace catalogue/delivery are saved only when the marketplace owns them; in SEAP-only mode
+      // the company is complete with the identity/contact data plus the SEAP niche edited on the company page.
+      next: company => this.features.marketplaceEnabled() ? this.saveInitialCategories(company) : this.finishCompany(company),
       error: error => { this.saving.set(false); this.error.set(this.apiError(error)); }
     });
   }
@@ -181,6 +231,12 @@ export class CompanyRegistrationComponent {
       next: categories => { this.categories.set(categories); this.loadingCategories.set(false); },
       error: () => { this.loadingCategories.set(false); this.categoriesLoadFailed.set(true); }
     });
+  }
+
+  /** SEAP-only completion: the company exists and is immediately usable; no marketplace setup chain runs. */
+  private finishCompany(company: SupplierProfile): void {
+    this.createdCompany.set(company);
+    this.saving.set(false);
   }
 
   private saveInitialCategories(company: SupplierProfile): void {
