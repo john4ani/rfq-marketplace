@@ -2,13 +2,12 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, OnInit, Output, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { SeapAiCriteria } from '../../core/seap/seap-criteria-handoff.service';
 import { SeapClarificationTurn, SeapService, SeapTenderMatchResult } from '../../core/seap/seap.service';
 import { normalizeCounty, normalizeCpvPrefix } from '../../shared/seap-filters';
 import { ROMANIAN_COUNTIES } from '../../shared/romanian-counties';
 
-/** Criteria accepted in the preview. Re-exported so hosts import them from the assistant they already use. */
-export type { SeapAiCriteria };
+/** Criteria accepted in the preview. The host applies them to its own search state — never to a second engine. */
+export interface SeapAiCriteria { cpvPrefixes: string[]; counties: string[]; }
 
 /**
  * SEAP AI search assistant (architecture §P3/§P7, UX spec §6.1, §6.3, §7).
@@ -115,7 +114,7 @@ export class SeapMatchAssistantComponent implements OnInit {
   /** Company that owns the saved preferences. Resolved by the HOST — the assistant never fetches companies
    *  (architecture §8: no new companies[0] usage is introduced). */
   readonly companyId = input<string | null>(null);
-  /** Deep-link text (`/seap/match?description=…`): at least minDescriptionLength auto-starts interpretation. */
+  /** Deep-link text (`/seap/tenders?description=…`): at least minDescriptionLength auto-starts interpretation. */
   readonly initialDescription = input('');
   /** Criteria accepted by the user. The host applies them to its own state — there is no second search path. */
   @Output() readonly searchRequested = new EventEmitter<SeapAiCriteria>();

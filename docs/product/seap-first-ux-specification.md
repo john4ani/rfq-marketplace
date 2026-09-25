@@ -1983,7 +1983,8 @@ Do NOT create parallel versions.
 
 1. Extract conversation UI into reusable embedded component.
 2. Embed in `/seap/tenders`.
-3. Keep `/seap/match` route using the same component.
+3. The standalone `/seap/match` route was **removed**: the embedded panel on `/seap/tenders` is the only AI search
+   entry, and a `?description=` deep link (marketplace assisted intake) lands on `/seap/tenders`.
 4. Allow no-company search.
 5. Keep save-default only for company.
 

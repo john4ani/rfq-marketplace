@@ -371,7 +371,8 @@ AI Search este embedded în:
 
 `/seap/tenders`
 
-Route-ul existent `/seap/match` rămâne disponibil pentru deep links și compatibilitate.
+Route-ul existent `/seap/match` a fost eliminat (Group 3): panoul embedded de pe `/seap/tenders` este singura
+intrare AI, iar deep link-ul cu `?description=` ajunge tot pe `/seap/tenders`.
 
 ## Purpose
 

@@ -1,13 +1,12 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timer } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { FeaturesService } from '../../core/features/features.service';
 import { CompanyVaultService, SpecificationBidResult, PIPELINE_STAGE_LABELS } from '../../core/companies/company-vault.service';
 import { ProfileService } from '../../core/profiles/profile.service';
-import { SeapCriteriaHandoffService } from '../../core/seap/seap-criteria-handoff.service';
 import { SeapTender, SeapService } from '../../core/seap/seap.service';
 import { ROMANIAN_COUNTIES } from '../../shared/romanian-counties';
 import { normalizeCounty, normalizeCpvPrefix } from '../../shared/seap-filters';
@@ -27,10 +26,7 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
   template: `<section class="page">
     <a class="back-link" [routerLink]="features.marketplaceEnabled() ? ['/dashboard'] : ['/account']">← Înapoi</a>
     <header><p class="eyebrow">Achiziții publice</p><h1>Anunțuri SEAP</h1>
-      <p>Găsește licitații relevante pentru activitatea firmei tale.</p>
-      @if (features.seapDirectHitAvailable()) {
-        <p><a routerLink="/seap/direct-hit" style="color:var(--forest);font-weight:800;font-size:.92rem">Ai numărul anunțului? Importă-l direct (SCN/CN)</a></p>
-      }</header>
+      <p>Găsește licitații relevante pentru activitatea firmei tale.</p></header>
 
     @if (showFirstRunHint()) {
       <section class="first-run" role="status" aria-labelledby="first-run-title">
@@ -45,7 +41,7 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
       </section>
     }
 
-    <app-seap-match-assistant [companyId]="companyId()"
+    <app-seap-match-assistant [companyId]="companyId()" [initialDescription]="initialDescription()"
       (searchRequested)="applyAiCriteria($event)" (manualSearchRequested)="revealAdvancedFilters()" />
 
     <nav class="list-tabs" role="tablist" aria-label="Anunțuri SEAP">
@@ -117,7 +113,6 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
             <strong>Filtre avansate</strong>
             <span class="hint">Folosește filtrele manual când vrei control complet asupra căutării.</span>
           </summary>
-          <div class="advanced-header"><a routerLink="/seap/match">Configurează-ți potrivirea cu AI</a></div>
           @if (companyId(); as companyId) {
             <div class="advanced-editor">
               <div class="advanced-field"><label>Coduri CPV</label>
@@ -223,7 +218,7 @@ export class SeapTendersComponent {
   readonly features = inject(FeaturesService);
   private readonly vault = inject(CompanyVaultService);
   private readonly router = inject(Router);
-  private readonly handoff = inject(SeapCriteriaHandoffService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly tenders = signal<SeapTender[]>([]);
   readonly loading = signal(true);
@@ -269,9 +264,8 @@ export class SeapTendersComponent {
    * live SEAP search can never overwrite a newer criteria-driven load (and vice versa).
    */
   private requestGeneration = 0;
-  /** Criteria handed over by /seap/match through navigation state (transient, never persisted). */
-  private readonly incomingCriteria = this.handoff.consume() ?? this.readIncomingCriteria();
-  private incomingCriteriaApplied = false;
+  /** Deep link `/seap/tenders?description=…` (marketplace assisted intake): prefills and auto-starts the assistant. */
+  readonly initialDescription = signal(this.route.snapshot.queryParamMap.get('description') ?? '');
   private readonly advancedElement = viewChild<ElementRef<HTMLDetailsElement>>('advancedFilters');
   readonly normalizeCpvPrefix = normalizeCpvPrefix;
   readonly countiesList = ROMANIAN_COUNTIES;
@@ -317,7 +311,7 @@ export class SeapTendersComponent {
     this.profiles.getMyCompanies().subscribe({
       next: companies => {
         const company = companies[0];
-        if (!company) { this.applyIncomingCriteria(); this.profileLoaded.set(true); return; }
+        if (!company) { this.profileLoaded.set(true); return; }
         this.companyName.set(company.name);
         this.companyId.set(company.id);
         this.profiles.getSupplier(company.id).subscribe({
@@ -326,15 +320,12 @@ export class SeapTendersComponent {
             this.radiusKm.set(profile.marketRadiusKm);
             this.cpvPrefixes.set(profile.seapCpvPrefixes ?? []);
             this.counties.set(profile.seapCounties ?? []);
-            // The AI criteria of the /seap/match handoff win over the saved profile filters, and they seed the
-            // very first fetch (the same pipeline — no separate AI request).
-            this.applyIncomingCriteria();
             this.profileLoaded.set(true);
           },
-          error: () => { this.applyIncomingCriteria(); this.profileLoaded.set(true); }
+          error: () => { this.profileLoaded.set(true); }
         });
       },
-      error: () => { this.applyIncomingCriteria(); this.profileLoaded.set(true); }
+      error: () => { this.profileLoaded.set(true); }
     });
   }
 
@@ -389,21 +380,6 @@ export class SeapTendersComponent {
   private normalizeValues(values: string[], normalize: (value: string) => string | null): string[] {
     const normalized = values.map(normalize).filter((value): value is string => !!value);
     return [...new Set(normalized)];
-  }
-
-  /** Applies the /seap/match handoff once the saved profile filters are in (they must not overwrite the AI ones). */
-  private applyIncomingCriteria(): void {
-    if (this.incomingCriteriaApplied || !this.incomingCriteria) return;
-    this.incomingCriteriaApplied = true;
-    this.applyAiCriteria(this.incomingCriteria);
-  }
-
-  private readIncomingCriteria(): SeapAiCriteria | null {
-    // The router exposes extras.state on the in-flight navigation; the same payload is also written to the
-    // history entry of the new route. Reading both keeps the transient handoff reliable while the route activates.
-    const navigationState = this.router.getCurrentNavigation()?.extras.state as { seapAiCriteria?: SeapAiCriteria } | undefined;
-    const historyState = (typeof history === 'undefined' ? null : history.state) as { seapAiCriteria?: SeapAiCriteria } | null;
-    return navigationState?.seapAiCriteria ?? historyState?.seapAiCriteria ?? null;
   }
 
   private readHintDismissed(): boolean {

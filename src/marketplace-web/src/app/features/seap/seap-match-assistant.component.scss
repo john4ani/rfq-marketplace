@@ -1,5 +1,5 @@
-/* SEAP AI search assistant — extracted from the /seap/match onboarding chat (Group 3) so both the standalone
-   route and the embedded panel in Anunțuri SEAP share one stylesheet and one interaction vocabulary. */
+/* SEAP AI search assistant (Group 3): the panel is rendered inside Anunțuri SEAP /seap/tenders, which owns the
+   single tender-loading pipeline; the assistant itself only produces criteria. */
 :host { display: block; }
 .assistant { display: grid; gap: .9rem; padding: 1.15rem 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); box-shadow: var(--shadow-soft); }
 .assistant h2 { margin: 0; font-size: 1.15rem; }

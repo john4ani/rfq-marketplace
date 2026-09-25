@@ -25,7 +25,7 @@ unchanged.
 | Component | Responsibility |
 |---|---|
 | `SeapMatchAssistantComponent` (new) | describe → clarify → preview → **edit** → search. Owns the interpretation state and the panel-local criteria; emits `searchRequested` / `manualSearchRequested`; inputs `companyId`, `initialDescription`. No router navigation, no company fetching |
-| `SeapOnboardingChatComponent` (`/seap/match`, rewritten) | thin wrapper: page chrome, `?description=` forwarding, `companies[0]` context, transient handoff, navigation |
+| ~~`SeapOnboardingChatComponent`~~ (`/seap/match`) | **removed** after the Group-3 review: the embedded panel is the only AI search entry and a `?description=` deep link lands on `/seap/tenders` |
 | `SeapTendersComponent` | sole owner of the feed criteria and of the single loading pipeline; hosts the assistant above Direct Hit and the manual filters |
 
 ## 4. Delivered against the approved guardrails
@@ -61,13 +61,13 @@ submits) · interpreting (`Analizez cerințele…`, single-flight) · clarificat
 turns preserved) · save-default (company vs no company) · errors (400 `errors.match[0]`, 503 → unavailable, network
 and other failures → friendly message; no client timeout was added).
 
-## 7. Handoff and criteria semantics
-* `/seap/match` → feed: strictly transient and single-consumption (`SeapCriteriaHandoffService`): **no persistence, no
-  URL, no profile write**. **Disclosed deviation from the pre-coding contract:** `NavigationExtras.state` is not
-  readable while a route activates in this router version (instrumented: `getCurrentNavigation()?.extras` is `null` at
-  construction and the state entry is absent from `history` in tests). The read of `extras.state` / `history.state`
-  stays in the code as a fallback, and the holder preserves the agreed semantics (in-memory, lost on refresh).
-  Group 4 replaces it with URL criteria.
+## 7. Entry points and criteria semantics
+* The assistant is embedded in `/seap/tenders` only. The former `/seap/match` route, its wrapper component and the
+  transient `SeapCriteriaHandoffService` were **removed** (product-owner ruling): with the panel on the page there is
+  nothing left to hand over between routes.
+* The marketplace assisted intake still deep-links a description:
+  `routerLink="/seap/tenders" [queryParams]="{description: input}"`. The feed reads `?description=` once and passes it
+  to the assistant, which pre-fills the textarea and auto-starts the interpretation. Nothing is persisted by the deep link.
 * AI criteria are **ephemeral** (feed state only). Manual chip/radius edits clear the “came from AI” flag, which only
   drives the zero-results copy. Saved defaults remain an explicit PUT.
 * Refresh/back: AI criteria are lost on refresh (documented Group-3 behaviour; Group 4 brings URL criteria).
@@ -78,10 +78,12 @@ and other failures → friendly message; no client timeout was added).
 company never sees it; it never hides or disables the AI panel.
 
 ## 9. Files
-**New:** `features/seap/seap-match-assistant.component.ts|.scss|.spec.ts`, `features/seap/seap-tenders.component.scss`,
-`core/seap/seap-criteria-handoff.service.ts`.
-**Modified:** `features/seap/seap-tenders.component.ts|.spec.ts`, `features/seap/seap-onboarding-chat.component.ts|.scss|.spec.ts`
-(rewritten as a wrapper; the three legacy files were removed and recreated under the same names).
+**New:** `features/seap/seap-match-assistant.component.ts|.scss|.spec.ts`, `features/seap/seap-tenders.component.scss`.
+**Modified:** `features/seap/seap-tenders.component.ts|.spec.ts`, `app.routes.ts`,
+`features/rfqs/assisted-intake.component.ts`, `e2e/seap-search.spec.ts`, `e2e/README.md`, plus the living docs
+(`docs/architecture.md`, `docs/product/seap-first-product-architecture.md`, `docs/product/seap-first-ux-specification.md`).
+**Removed:** `features/seap/seap-onboarding-chat.component.ts|.scss|.spec.ts` (the former `/seap/match` page),
+`core/seap/seap-criteria-handoff.service.ts` (its transient handoff became dead code once the panel moved in-page).
 **Explicitly untouched:** `core/seap/seap.service.ts`, `shared/seap-filters.ts`, `shared/romanian-counties.ts`,
 `core/features/features.service.ts`, `core/i18n/translations.ts` (the SEAP surfaces stay RO-only, as before),
 `seap-direct-hit.component.ts` + spec, `seap-tender-detail.component.ts` + spec, all Group-1/2 profile files,
@@ -91,15 +93,27 @@ Marketplace surfaces, all backend code and the router configuration.
 Migrated/kept: assistant unavailable → manual fallback; deep-link auto-start → one clarification → preview.
 New assistant (12 total): criteria editing + normalization; search emits and never PUTs; save-default with and without
 company; §7.6; 503; 400 rule message; single-flight; disabled button + textarea Enter.
-Wrapper (3): assistant receives company + `?description=`; transient handoff, single consumption, no profile write;
-manual fallback navigates.
+Deep link (1): `/seap/tenders?description=…` reaches the embedded assistant, which auto-starts the interpretation.
 Feed (29 total, +8): ordering; criteria → single pipeline + no PUT; collapsed filters + reveal; hint show/hide/persist;
-AI zero-results copy + both actions; company-less AI search; stale-response discard; `/seap/match` handoff seeds the
-first fetch and is consumed once. Existing filter tests now open the collapsed section first.
+AI zero-results copy + both actions; company-less AI search; stale-response discard. Existing filter tests now open the
+collapsed section first.
 
 ## 11. Non-goals (unchanged)
 URL criteria / restore-from-URL / defaults-vs-current comparison (Group 4); Direct Hit consolidation + 202 handling
 (Group 5); result-card decision facts, qualification checkpoint and Auto-Bid CTA reordering (Group 6); Verified Company
 Fit; tender-detail redesign; bid preparation; no scoring/recommendations/watchlists; no second search pipeline; no new
 AI backend; no i18n expansion; no Marketplace change.
+
+## 12. Post-review change (product-owner ruling)
+The redundant “Configurează-ți potrivirea cu AI” link inside the manual filter block and the standalone `/seap/match`
+route were removed — the embedded panel on `/seap/tenders` is the single AI search entry (the capability was
+“replaced / moved”), and the only remaining deep link (`?description=` from the marketplace assisted intake) now
+targets `/seap/tenders`. The wrapper component and the transient handoff service were deleted with the route: no second
+entry point, no dead code. The staging Playwright smoke test was updated for the collapsed `Filtre avansate` block it
+now has to open before touching the manual filters.
+
+The header line „Ai numărul anunțului? Importă-l direct (SCN/CN)” — a second entry to the same Direct Hit capability —
+was removed as well: the inline „Caută direct după număr de anunț:” lookup right under the tabs is the one affordance
+for a notice number. The standalone `/seap/direct-hit` route/page therefore has no in-app entry point any more; its
+consolidation (delete vs. re-link) belongs to Group 5 (Direct Hit consolidation).
 

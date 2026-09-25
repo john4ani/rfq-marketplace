@@ -6,8 +6,10 @@ deployată este complet funcțională:
 1. **Golden path** — se navighează la `STAGING_URL`, se face login cu un cont de test și
    se verifică că aplicația se încarcă fără erori în consolă (`e2e/golden-path.spec.ts`).
 2. **Integrare externă SEAP + PostgreSQL** — se rulează fluxul „Caută licitații (Suceava)"
-   (filtru județ **Suceava** + **Caută în SEAP** în UI-ul actual) și se așteaptă ca
-   „tabelul" de rezultate să afișeze **măcar un rezultat**. Asta confirmă conectivitatea
+   (se deschide blocul colapsat **Filtre avansate**, se adaugă județul **Suceava** și se apasă
+   **Caută în SEAP** în UI-ul actual) și se așteaptă ca „tabelul" de rezultate să afișeze
+   **măcar un rezultat**. Se verifică totodată că panoul embedded de căutare asistată AI
+   (`app-seap-match-assistant`) este montat pe `/seap/tenders`. Asta confirmă conectivitatea
    reală a serverului către e-licitatie.ro (SEAP) și citirea din baza PostgreSQL
    (`e2e/seap-search.spec.ts`).
 

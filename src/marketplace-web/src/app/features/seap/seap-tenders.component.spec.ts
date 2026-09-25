@@ -8,16 +8,16 @@ import { of, Subject, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { CompanyVaultService, SpecificationBidResult } from '../../core/companies/company-vault.service';
 import { ProfileService } from '../../core/profiles/profile.service';
-import { SeapCriteriaHandoffService } from '../../core/seap/seap-criteria-handoff.service';
-import { SeapService, SeapTender } from '../../core/seap/seap.service';
+import { SeapService, SeapTender, SeapTenderMatchResult } from '../../core/seap/seap.service';
+import { SeapMatchAssistantComponent } from './seap-match-assistant.component';
 import { SupplierSettingsService } from '../../core/suppliers/supplier-settings.service';
 import { SeapTendersComponent } from './seap-tenders.component';
 
 registerLocaleData(localeRo);
 
 /**
- * Router host for the navigation-state test: the feed must read the transient /seap/match handoff while the
- * route activates, which only happens when the router itself creates the component.
+ * Router host for the deep-link test: the feed reads `?description=` while the route activates, which only
+ * happens when the router itself creates the component.
  */
 @Component({ selector: 'app-feed-host', template: '<router-outlet />', imports: [RouterOutlet] })
 class FeedHostComponent {}
@@ -284,7 +284,6 @@ describe('SeapTendersComponent', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Filtre avansate');
     expect(text).toContain('45233000');
-    expect(text).toContain('Configurează-ți potrivirea cu AI');
   });
 
   it('persists advanced filter chip edits to the company profile', async () => {
@@ -788,32 +787,39 @@ describe('SeapTendersComponent', () => {
     expect(fixture.componentInstance.tenders().some(item => item.id === 'stale-tender')).toBe(false);
   });
 
-  it('applies the criteria handed over by /seap/match to the very first fetch', async () => {
+  it('forwards the ?description= intake deep link into the embedded assistant', async () => {
+    const description = 'Căutăm licitații pentru lucrări de drumuri și poduri în zona Moldovei.';
+    const matchResult: SeapTenderMatchResult = {
+      clarificationNeeded: false, clarificationQuestion: null,
+      extractedCpvPrefixes: ['90910000'], extractedCountyCodes: ['IS'], extractedCounties: ['Iași'],
+      summaryText: 'Am identificat interes pentru lucrări de drumuri.',
+      provider: 'OpenAI', model: 'test', promptVersion: 'test', inputTokens: 1, outputTokens: 1
+    };
     const listTenders = vi.fn().mockReturnValue(of([tender]));
+    const matchTenders = vi.fn().mockReturnValue(of(matchResult));
     TestBed.configureTestingModule({
       imports: [FeedHostComponent],
       providers: [
         provideRouter([{ path: 'seap/tenders', component: SeapTendersComponent }]),
         { provide: ProfileService, useValue: profiles },
         { provide: SupplierSettingsService, useValue: settings },
-        { provide: SeapService, useValue: { listTenders, ...assistantSeapCalls } },
+        { provide: SeapService, useValue: { ...assistantSeapCalls, matchTenders, listTenders } },
         { provide: AuthService, useValue: { isAdministrator: computed(() => false) } },
         { provide: CompanyVaultService, useValue: { list: vi.fn().mockReturnValue(of([])), uploadSpecification: vi.fn(), generateFromSpecification: vi.fn(), downloadGeneratedFile: vi.fn() } }
       ]
     });
     const fixture = TestBed.createComponent(FeedHostComponent);
-    // The transient handoff of the /seap/match page, consumed once by the feed while the route activates.
-    TestBed.inject(SeapCriteriaHandoffService).provide({ cpvPrefixes: ['45233000'], counties: ['Cluj'] });
-    await TestBed.inject(Router).navigate(['/seap/tenders']);
+    await TestBed.inject(Router).navigate(['/seap/tenders'], { queryParams: { description } });
     fixture.detectChanges();
 
     const component = fixture.debugElement.query(By.directive(SeapTendersComponent)).componentInstance as SeapTendersComponent;
-    // The handoff wins over the saved profile filters and seeds the very first request.
-    expect(component.cpvPrefixes()).toEqual(['45233000']);
-    expect(component.counties()).toEqual(['Cluj']);
-    expect(component.aiCriteriaApplied()).toBe(true);
-    expect(listTenders).toHaveBeenCalledWith(expect.objectContaining({ cpvPrefixes: ['45233000'], counties: ['Cluj'] }));
-    // Consumed once — a later visit starts from the saved profile filters again.
-    expect(TestBed.inject(SeapCriteriaHandoffService).consume()).toBeNull();
+    const assistant = fixture.debugElement.query(By.directive(SeapMatchAssistantComponent)).componentInstance as SeapMatchAssistantComponent;
+    expect(component.initialDescription()).toBe(description);
+    expect(assistant.initialDescription()).toBe(description);
+
+    // The description auto-starts the interpretation (same as the removed /seap/match deep link) and the preview
+    // shows the extracted criteria — the feed only applies them when the user confirms with „Caută licitații”.
+    expect(matchTenders).toHaveBeenCalledWith(description, []);
+    expect((fixture.nativeElement as HTMLElement).textContent ?? '').toContain('90910000');
   });
 });

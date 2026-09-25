@@ -7,9 +7,10 @@ import { signIn } from './helpers/login';
  * live e-licitatie.ro (SEAP) endpoint and reads the freshly imported tenders back from
  * PostgreSQL.
  *
- * Mapping onto the current UI: the county filter is added in the advanced filters
- * (Județe → „Suceava" + „Adaugă") and the live on-demand search is triggered with the
- * „Caută în SEAP" button. Results render as tender cards (`a.card`), not an HTML table.
+ * Mapping onto the current UI: the manual filters are collapsed (Group 3), so the test opens
+ * „Filtre avansate" first, adds the county (Județe → „Suceava" + „Adaugă") and triggers the live
+ * on-demand search with the „Caută în SEAP" button. Results render as tender cards (`a.card`)
+ * and the embedded AI search panel must be mounted on the same page.
  *
  * Staging prerequisites:
  *  - The on-demand search must be able to reach e-licitatie.ro from the API container.
@@ -23,10 +24,17 @@ test('live SEAP search (Suceava) returns at least one tender', async ({ page }) 
   await page.goto('/seap/tenders');
   await expect(page.getByRole('heading', { name: 'Anunțuri SEAP' })).toBeVisible();
 
-  // The filter/search section is rendered once the profile (and company) are loaded.
+  // Group 3 makes the embedded AI search panel the primary discovery entry — it must always be mounted.
+  await expect(page.locator('app-seap-match-assistant')).toBeVisible({ timeout: 30_000 });
+
+  // The manual filters sit in a collapsed „Filtre avansate” block (UX spec §8), so open it first.
   await expect(page.locator('section.filters[aria-label="Filtre anunțuri"]')).toBeVisible({
     timeout: 30_000,
   });
+  const advanced = page.locator('section.filters details.advanced');
+  await expect(advanced).not.toHaveAttribute('open', '');
+  await advanced.locator('summary').click();
+  await expect(advanced).toHaveAttribute('open', '');
 
   const countySelect = page.getByLabel('Alege județul de adăugat');
   if (await countySelect.isVisible()) {
