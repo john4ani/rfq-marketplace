@@ -48,6 +48,21 @@ textarea { resize: vertical; }
 .message { margin: .2rem 0 0; padding: 12px; border-radius: 10px; }
 .error { border: 1px solid #e8aaa5; background: #fee7e5; color: #8d211a; }
 .actions button:disabled, .criteria-add button:disabled, .approve:disabled, .secondary:disabled, .link:disabled { opacity: .55; cursor: not-allowed; }
+/* „Perioadă” + „Caută în SEAP” live IN this panel (moved out of the removed „Filtre SEAP” block, directive
+   Group 3 Part 2 follow-up): one control, one row, hairline-separated from the panel content above it. */
+.seap-live-search { display: grid; gap: .6rem; padding-top: 12px; border-top: 1px solid var(--border); }
+.live-search-heading { display: grid; gap: .15rem; }
+.live-search-heading strong { font-size: .95rem; }
+.live-search-heading span { color: var(--muted); font-size: .85rem; }
+.live-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.live-search-row label { font-size: .88rem; font-weight: 700; }
+.live-search-row select { width: auto; padding: .5rem .7rem; }
+.seap-live-search .secondary { padding: 11px 18px; }
+/* The AI-unavailable state has no other action, so its live search is that state's primary control. */
+.seap-live-search .approve { border: 0; background: var(--forest); color: #fff; }
+.seap-live-search .muted { margin: 0; }
+.seap-live-search .message { margin: 0; }
 @media (max-width: 820px) {
   .criteria-add { flex-wrap: wrap; }
+  .live-search-row label, .live-search-row select, .live-search-row .secondary { width: 100%; }
 }

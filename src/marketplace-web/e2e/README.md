@@ -5,13 +5,19 @@ deployată este complet funcțională:
 
 1. **Golden path** — se navighează la `STAGING_URL`, se face login cu un cont de test și
    se verifică că aplicația se încarcă fără erori în consolă (`e2e/golden-path.spec.ts`).
-2. **Integrare externă SEAP + PostgreSQL** — se rulează fluxul „Caută licitații (Suceava)"
-   (se deschide blocul colapsat **Filtre SEAP**, se adaugă județul **Suceava** și se apasă
-   **Caută în SEAP** în UI-ul actual) și se așteaptă ca „tabelul" de rezultate să afișeze
-   **măcar un rezultat**. Se verifică totodată că panoul embedded de căutare asistată AI
-   (`app-seap-match-assistant`) este montat pe `/seap/tenders`. Asta confirmă conectivitatea
-   reală a serverului către e-licitatie.ro (SEAP) și citirea din baza PostgreSQL
-   (`e2e/seap-search.spec.ts`).
+2. **Integrare externă SEAP + PostgreSQL** — se rulează importul on-demand **Caută în SEAP**
+   din panoul embedded de căutare asistată AI (`app-seap-match-assistant`, montat întotdeauna
+   pe `/seap/tenders`) și se așteaptă nota de finalizare; dacă platforma live a returnat
+   potriviri, „tabelul" de rezultate trebuie să afișeze **măcar un card**. Asta confirmă
+   conectivitatea reală a serverului către e-licitatie.ro (SEAP) și citirea din baza
+   PostgreSQL (`e2e/seap-search.spec.ts`).
+
+   > **Notă (Group 3 Part 2):** editorul de criterii („Coduri CPV" / „Județe") și controlul
+   > „Perioadă" + „Caută în SEAP" trăiesc **în interiorul panoului AI** — nu mai există blocul
+   > colapsat „Filtre SEAP" de deschis. Chips-urile sunt editabile doar când panoul își afișează
+   > editorul de criterii (preview AI sau fallback „AI indisponibil"), ceea ce un smoke test nu
+   > poate forța pe un Staging sănătos, deci testul rulează importul cu criteriile deja active ale
+   > contului (preferințele SEAP salvate, dacă există).
 
 ## Variabile de mediu obligatorii
 
@@ -51,10 +57,9 @@ environment-ul de Staging este țintit prin `STAGING_URL` + credențialele de te
 
 ## Prerechizite pe Staging
 
-- **Cont de test cu o firmă înregistrată** pentru fluxul complet „Suceava": editorul de
-  filtre avansate pe județe este vizibil doar pentru utilizatorii cu companie. Fără
-  companie, testul SEAP rulează o căutare live nefiltrată (validează tot SEAP + PostgreSQL)
-  și marchează acest lucru cu o notă în raport.
+- **Cont de test autentificat** pe Staging. Testul SEAP rulează importul live cu criteriile deja
+  active ale contului (preferințele SEAP salvate, dacă există); fără potriviri pe platforma live
+  testul validează tot conectivitatea + citirea din PostgreSQL, dar nu și randarea cardurilor.
 - **Căutarea live în SEAP** trebuie să ajungă la `https://e-licitatie.ro` din containerul
   API (config `Seap__BaseUrl`, implicit corect la deploy) — fără un fallback local.
 - Pagina `/seap/tenders` necesită autentificare; API-ul `GET /api/v1/seap/tenders` nu este

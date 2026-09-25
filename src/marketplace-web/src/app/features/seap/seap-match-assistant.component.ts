@@ -1,5 +1,6 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, OnInit, Output, computed, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, OnInit, Output, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SeapClarificationTurn, SeapService, SeapTenderMatchResult } from '../../core/seap/seap.service';
@@ -9,29 +10,46 @@ import { ROMANIAN_COUNTIES } from '../../shared/romanian-counties';
 /** Criteria accepted in the preview. The host applies them to its own search state — never to a second engine. */
 export interface SeapAiCriteria { cpvPrefixes: string[]; counties: string[]; }
 
+/** Publication-date window of the on-demand „Caută în SEAP” import (defaults to the current year). */
+export type SeapSearchPeriod = 'current-year' | 'all';
+
+/**
+ * „Caută în SEAP” request handed to the host by the panel.
+ *
+ * `criteria` carries the criteria the panel is SHOWING (criteria editor on screen): the host writes them into its
+ * own search state and runs the live import for them. It is null when the panel shows no criteria at all (the
+ * describe state) — then the host keeps the criteria it already has active (company preferences / last search).
+ */
+export interface SeapLiveSearchRequest { period: SeapSearchPeriod; criteria: SeapAiCriteria | null; }
+
 /**
  * SEAP AI search assistant (architecture §P3/§P7, UX spec §6.1, §6.3, §7).
  *
  * Single source of truth for the describe → clarify → preview → edit workflow. It owns the interpretation
  * state and the PANEL-LOCAL criteria; it never loads tenders and never writes the company profile implicitly:
  * `searchRequested` hands the accepted criteria to the host, which owns the one and only discovery engine
- * (host `load()` → SeapTenderFilter → listTenders).
+ * (host `load()` → SeapTenderFilter → listTenders). `liveSearchRequested` hands over the panel's criteria plus
+ * the publication period for the host's pre-existing on-demand SEAP import — still not a second engine.
+ *
+ * The panel is also the ONE place where criteria are edited manually: the editor is rendered exactly once, and it
+ * is shown when the AI is unavailable (the manual fallback) or when a preview exists. The „Perioadă” +
+ * „Caută în SEAP” control lives here too (moved out of the removed „Filtre SEAP” block) — never a second copy.
  */
 @Component({
   selector: 'app-seap-match-assistant',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet],
   template: `<section class="assistant" aria-label="Căutarea asistată AI">
     @if (checkingAvailability()) {
       <p class="status" role="status" aria-live="polite">Se pregătește asistentul…</p>
     } @else if (aiUnavailable()) {
       <div class="unavailable" role="status">
         <h2>Asistentul de potrivire este indisponibil momentan.</h2>
-        <p class="muted">Căutarea manuală rămâne disponibilă: filtrele SEAP sunt chiar sub acest panou și rezultatele afișate nu se pierd.</p>
+        <p class="muted">Caută manual: adaugă codurile CPV și județele, alege perioada, apoi rulează căutarea în SEAP. Rezultatele afișate nu se pierd.</p>
         <div class="actions">
-          <button type="button" class="approve" (click)="requestManualFilters()">Folosește filtrele avansate</button>
           <button type="button" class="secondary" (click)="retryAvailability()">Încearcă din nou</button>
         </div>
       </div>
+      <ng-container [ngTemplateOutlet]="criteriaEditor" />
     } @else if (!result()) {
       <h2 id="seap-ai-question">Ce licitații cauți?</h2>
       <p class="assistant-lead">Descrie în cuvintele tale ce vrei să găsești. Poți menționa domeniul, zona, valoarea sau alte criterii importante.</p>
@@ -61,35 +79,14 @@ export interface SeapAiCriteria { cpvPrefixes: string[]; counties: string[]; }
           <div class="understanding-heading"><span aria-hidden="true">✓</span><div><p class="eyebrow">Interpretare AI</p><h2>Am înțeles că te interesează:</h2></div></div>
           @if (insufficientCriteria()) {
             <p class="review-note"><strong>Nu am reușit să identific suficiente criterii pentru această căutare.</strong></p>
-            <p class="muted">Încearcă să precizezi domeniul, produsul/serviciul sau zona.</p>
+            <p class="muted">Încearcă să precizezi domeniul, produsul/serviciul sau zona — sau adaugă direct codurile CPV și județele mai jos.</p>
             <div class="actions">
               <button type="button" class="approve" (click)="modify()">Încearcă din nou</button>
-              <button type="button" class="secondary" (click)="requestManualFilters()">Filtre avansate</button>
             </div>
+            <ng-container [ngTemplateOutlet]="criteriaEditor" />
           } @else {
             <p class="review-note">{{ aiSummary() }}</p>
-            <section class="preview-group"><h3>Coduri CPV <span>{{ cpvPrefixes().length }}</span></h3>
-              @if (cpvPrefixes().length) {
-                <div class="chips">@for (prefix of cpvPrefixes(); track prefix) { <span class="chip">{{ prefix }}<button type="button" class="chip-remove" (click)="removeCpvPrefix(prefix)" [attr.aria-label]="'Șterge ' + prefix">×</button></span> }</div>
-              } @else { <p class="muted">Niciun prefix CPV extras.</p> }
-              <p class="add-label">Adaugă cod CPV</p>
-              <div class="criteria-add">
-                <input [value]="cpvInput()" (input)="cpvInput.set($any($event.target).value)" (keyup.enter)="addCpvPrefix()" placeholder="ex. 45233000" aria-label="Adaugă prefix CPV">
-                <button type="button" (click)="addCpvPrefix()" [disabled]="!canAddCpv()">Adaugă</button>
-              </div>
-            </section>
-            <section class="preview-group"><h3>Județe <span>{{ counties().length }}</span></h3>
-              @if (counties().length) {
-                <div class="chips">@for (county of counties(); track county) { <span class="chip">{{ county }}<button type="button" class="chip-remove" (click)="removeCounty(county)" [attr.aria-label]="'Șterge ' + county">×</button></span> }</div>
-              } @else { <p class="muted">Toată țara.</p> }
-              <p class="add-label">Adaugă județ</p>
-              <div class="criteria-add">
-                <select [value]="countyDraft()" (change)="countyDraft.set($any($event.target).value)" aria-label="Alege județul de adăugat">
-                  <option value="">Alege județul</option>@for (county of availableCounties(); track county) { <option [value]="county">{{ county }}</option> }
-                </select>
-                <button type="button" (click)="addCounty()" [disabled]="!countyDraft()">Adaugă</button>
-              </div>
-            </section>
+            <ng-container [ngTemplateOutlet]="criteriaEditor" />
             <div class="approval-actions">
               <button type="button" class="approve" (click)="requestSearch()" [disabled]="busy()">Caută licitații</button>
               <button type="button" class="secondary" (click)="modify()" [disabled]="busy()">Modifică</button>
@@ -106,8 +103,57 @@ export interface SeapAiCriteria { cpvPrefixes: string[]; counties: string[]; }
         </aside>
       </div>
     }
+
+    @if (showLiveSearch()) {
+      <div class="seap-live-search" role="group" aria-label="Căutare în SEAP">
+        <div class="live-search-heading"><strong>Caută anunțuri noi în SEAP</strong>
+          <span>Verifică anunțurile publicate în perioada aleasă și le adaugă la rezultate.</span></div>
+        <div class="live-search-row">
+          <label for="seap-live-search-period">Perioadă</label>
+          <select id="seap-live-search-period" [value]="period()" (change)="onPeriodChange($any($event.target).value)" aria-label="Perioada căutării în SEAP">
+            <option value="current-year">Anul curent ({{ currentYear }})</option>
+            <option value="all">Tot istoricul</option>
+          </select>
+          <button type="button" class="secondary" [class.approve]="aiUnavailable()" (click)="requestLiveSearch()" [disabled]="liveSearching() || searchBusy()">
+            {{ liveSearching() ? 'Se caută în SEAP…' : 'Caută în SEAP' }}
+          </button>
+        </div>
+        @if (!editorVisible()) {
+          <p class="muted">@if (activeCriteriaLabel(); as label) { Filtre active: {{ label }} } @else { Fără filtre active — se caută toate anunțurile din perioada aleasă. }</p>
+        }
+        @if (liveSearchMessage()) { <p class="message" [class.error]="liveSearchError()" role="status">{{ liveSearchMessage() }}</p> }
+      </div>
+    }
+
     @if (message()) { <p class="message error" role="alert">{{ message() }}</p> }
     @if (savedMessage()) { <p class="message" role="status">{{ savedMessage() }}</p> }
+
+    <!-- The ONE criteria editor of the page: the AI review, the “not enough criteria” result and the manual
+         fallback (AI unavailable) all render this same block, and only one of those states is ever on screen. -->
+    <ng-template #criteriaEditor>
+      <section class="preview-group"><h3>Coduri CPV <span>{{ cpvPrefixes().length }}</span></h3>
+        @if (cpvPrefixes().length) {
+          <div class="chips">@for (prefix of cpvPrefixes(); track prefix) { <span class="chip">{{ prefix }}<button type="button" class="chip-remove" (click)="removeCpvPrefix(prefix)" [attr.aria-label]="'Șterge ' + prefix">×</button></span> }</div>
+        } @else { <p class="muted">Niciun prefix CPV — toate domeniile.</p> }
+        <p class="add-label">Adaugă cod CPV</p>
+        <div class="criteria-add">
+          <input [value]="cpvInput()" (input)="cpvInput.set($any($event.target).value)" (keyup.enter)="addCpvPrefix()" placeholder="ex. 45233000" aria-label="Adaugă prefix CPV">
+          <button type="button" (click)="addCpvPrefix()" [disabled]="!canAddCpv()">Adaugă</button>
+        </div>
+      </section>
+      <section class="preview-group"><h3>Județe <span>{{ counties().length }}</span></h3>
+        @if (counties().length) {
+          <div class="chips">@for (county of counties(); track county) { <span class="chip">{{ county }}<button type="button" class="chip-remove" (click)="removeCounty(county)" [attr.aria-label]="'Șterge ' + county">×</button></span> }</div>
+        } @else { <p class="muted">Toată țara.</p> }
+        <p class="add-label">Adaugă județ</p>
+        <div class="criteria-add">
+          <select [value]="countyDraft()" (change)="countyDraft.set($any($event.target).value)" aria-label="Alege județul de adăugat">
+            <option value="">Alege județul</option>@for (county of availableCounties(); track county) { <option [value]="county">{{ county }}</option> }
+          </select>
+          <button type="button" (click)="addCounty()" [disabled]="!countyDraft()">Adaugă</button>
+        </div>
+      </section>
+    </ng-template>
   </section>`,
   styleUrl: './seap-match-assistant.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -121,13 +167,30 @@ export class SeapMatchAssistantComponent implements OnInit {
   readonly companyId = input<string | null>(null);
   /** Deep-link text (`/seap/tenders?description=…`): at least minDescriptionLength auto-starts interpretation. */
   readonly initialDescription = input('');
+  /** Criteria the host currently has active (saved preferences / last search). Used to SEED the manual editor
+   *  when the AI is unavailable, so the chips on screen are exactly what „Caută în SEAP” will search. */
+  readonly hostCpvPrefixes = input<string[]>([]);
+  readonly hostCounties = input<string[]>([]);
+  /** True once the host has finished resolving those criteria. The manual editor refuses to seed before that:
+   *  seeding an unresolved (still empty) set would show „no filters” while the feed below is filtered. */
+  readonly hostCriteriaLoaded = input(false);
+  /** Human-readable summary of the host's active filters — shown by the live-search control when the panel shows
+   *  no editor (describe state), so the user always knows what will be searched. */
+  readonly activeCriteriaLabel = input<string | null>(null);
+  /** Live on-demand SEAP import state, owned by the host (single-request pipeline). */
+  readonly liveSearching = input(false);
+  readonly searchBusy = input(false);
+  readonly liveSearchMessage = input('');
+  readonly liveSearchError = input(false);
   /** Criteria accepted by the user. The host applies them to its own state — there is no second search path. */
   @Output() readonly searchRequested = new EventEmitter<SeapAiCriteria>();
-  /** The AI path is closed (unavailable / not useful): the host reveals its manual filters. */
-  @Output() readonly manualSearchRequested = new EventEmitter<void>();
+  /** „Caută în SEAP”: the panel's criteria (or null when it shows none) + the publication period, handed to the
+   *  host's pre-existing on-demand import. */
+  @Output() readonly liveSearchRequested = new EventEmitter<SeapLiveSearchRequest>();
 
   readonly minDescriptionLength = 10;
   readonly maxDescriptionLength = 4000;
+  readonly currentYear = new Date().getFullYear();
   readonly countiesList = ROMANIAN_COUNTIES;
   readonly checkingAvailability = signal(true);
   readonly aiUnavailable = signal(false);
@@ -138,6 +201,8 @@ export class SeapMatchAssistantComponent implements OnInit {
   readonly savedMessage = signal('');
   readonly turns = signal<SeapClarificationTurn[]>([]);
   readonly result = signal<SeapTenderMatchResult | null>(null);
+  /** Publication period of the live SEAP import — current year by default (pre-existing behaviour, kept). */
+  readonly period = signal<SeapSearchPeriod>('current-year');
   /** Panel-local criteria: seeded from the interpretation, editable, applied only on „Caută licitații”. */
   readonly cpvPrefixes = signal<string[]>([]);
   readonly counties = signal<string[]>([]);
@@ -145,6 +210,26 @@ export class SeapMatchAssistantComponent implements OnInit {
   readonly countyDraft = signal('');
   input = '';
   answer = '';
+  /** True once the manual editor was seeded from the host's active criteria (never seeds twice, never clobbers). */
+  private manualSeedDone = false;
+  /** True as soon as the user edits the manual editor — a late-arriving seed must never overwrite that edit. */
+  private manualTouched = false;
+
+  constructor() {
+    // Manual fallback (AI unavailable): start the editor from the criteria the host already has active, so the
+    // visible chips and the search that runs are the same thing. An AI interpretation (`result()`) always wins, and
+    // the seed waits for `hostCriteriaLoaded` — the host resolves saved preferences asynchronously, and seeding
+    // before that would display „no filters” while the feed below is filtered (and a click would clear them).
+    effect(() => {
+      const loaded = this.hostCriteriaLoaded();
+      const cpvPrefixes = this.hostCpvPrefixes();
+      const counties = this.hostCounties();
+      if (!loaded || this.manualSeedDone || this.manualTouched || this.result() || !this.aiUnavailable()) return;
+      this.cpvPrefixes.set([...cpvPrefixes]);
+      this.counties.set([...counties]);
+      this.manualSeedDone = true;
+    });
+  }
 
   private readonly answerInput = viewChild<ElementRef<HTMLInputElement>>('answerInput');
   readonly availableCounties = computed(() => this.countiesList.filter(county => !this.counties().includes(county)));
@@ -162,6 +247,10 @@ export class SeapMatchAssistantComponent implements OnInit {
       && result.extractedCpvPrefixes.length === 0 && result.extractedCounties.length === 0;
   });
   readonly aiSummary = computed(() => this.result()?.summaryText ?? 'Am identificat aceste criterii din descrierea ta.');
+  /** The criteria editor is on screen exactly once: the manual fallback (AI unavailable) or an AI preview. */
+  readonly editorVisible = computed(() => this.aiUnavailable() || !!this.result());
+  /** The live-search control is hidden only while the panel is busy or asking its one clarification question. */
+  readonly showLiveSearch = computed(() => !this.checkingAvailability() && !this.busy() && !this.clarificationQuestion());
 
   ngOnInit(): void { this.checkAvailability(); }
 
@@ -196,20 +285,28 @@ export class SeapMatchAssistantComponent implements OnInit {
   addCpvPrefix(): void {
     const value = normalizeCpvPrefix(this.cpvInput());
     if (!value) return;
+    this.manualTouched = true;
     this.cpvPrefixes.update(prefixes => prefixes.includes(value) ? prefixes : [...prefixes, value]);
     this.cpvInput.set('');
   }
 
-  removeCpvPrefix(prefix: string): void { this.cpvPrefixes.update(prefixes => prefixes.filter(item => item !== prefix)); }
+  removeCpvPrefix(prefix: string): void {
+    this.manualTouched = true;
+    this.cpvPrefixes.update(prefixes => prefixes.filter(item => item !== prefix));
+  }
 
   addCounty(): void {
     const value = normalizeCounty(this.countyDraft());
     if (!value) return;
+    this.manualTouched = true;
     this.counties.update(counties => counties.includes(value) ? counties : [...counties, value]);
     this.countyDraft.set('');
   }
 
-  removeCounty(county: string): void { this.counties.update(counties => counties.filter(item => item !== county)); }
+  removeCounty(county: string): void {
+    this.manualTouched = true;
+    this.counties.update(counties => counties.filter(item => item !== county));
+  }
 
   /**
    * „Caută licitații”. Hands the accepted criteria to the host and stops there: no HTTP call, no profile write,
@@ -241,7 +338,20 @@ export class SeapMatchAssistantComponent implements OnInit {
     });
   }
 
-  requestManualFilters(): void { this.manualSearchRequested.emit(); }
+  onPeriodChange(value: string): void { this.period.set(value === 'all' ? 'all' : 'current-year'); }
+
+  /**
+   * „Caută în SEAP”. Hands over the criteria the panel is showing (null in the describe state, where the panel
+   * shows no criteria) plus the chosen publication period. The host owns the live import and runs exactly one
+   * request for it — the panel never calls the API for results itself.
+   */
+  requestLiveSearch(): void {
+    if (this.liveSearching() || this.searchBusy()) return;
+    this.liveSearchRequested.emit({
+      period: this.period(),
+      criteria: this.editorVisible() ? { cpvPrefixes: [...this.cpvPrefixes()], counties: [...this.counties()] } : null
+    });
+  }
 
   retryAvailability(): void {
     this.checkingAvailability.set(true);

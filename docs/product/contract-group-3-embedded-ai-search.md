@@ -164,3 +164,48 @@ three composition defects that all tests had passed: an empty conversation colum
 full-width review actions instead of the directed inline `[Caută licitații] [Modifică]` pair, and the results tabs
 reading as a filled primary CTA.
 
+### Follow-up ruling (Group 3 Part 2) — one criteria editor, live search in the panel, no SEAP radius
+The product owner ruled on the duplication between the AI panel and the manual block:
+
+* **One criteria editor.** `Coduri CPV` + `Adaugă cod CPV` and `Județe` + `Adaugă județ` exist in exactly ONE place:
+  a single `<ng-template #criteriaEditor>` inside the assistant, rendered by whichever state is on screen (AI preview,
+  „not enough criteria”, or the AI-unavailable fallback). The duplicated `Filtre SEAP` `<details>` block — its own
+  chips, its own „Salvează filtrele” PUT, its own radius toggle — was **deleted from the feed**, which keeps only the
+  criteria signals and performs no write of its own.
+* **„Perioadă” + „Caută în SEAP” moved INTO the panel** (`.seap-live-search`), current-year default preserved. The
+  panel hands the host the criteria it is showing (or `null` in the describe state, where it shows none — the host
+  then keeps its active criteria) plus the period; `runLiveSearch()` writes them through `writeCriteria()` and the
+  criteria effect routes the SAME effect run to the live import (`pendingLiveSearch`, called via `untracked()` so the
+  import's own busy signals cannot re-trigger the effect). An action that changes criteria still produces exactly ONE
+  request; the panel never calls the API for results itself.
+* **No SEAP radius.** „Doar anunțurile în raza de X km de județ” and the `radiusKm`/`county` request params were
+  removed from the SEAP surface: the company's `MarketRadiusKm` is marketplace functionality and is duplicated by the
+  `Județe` criterion. `load()`/`searchInSeap()` send only `cpvPrefixes`, `counties`, `status` (+ `search`/`from`/`to`);
+  the API keeps its optional params (unused by this surface), and the Firma „Rază de interes” editor now follows the
+  marketplace flag (§49).
+* **Assistant API change**: `manualSearchRequested` (the handoff to a second block) was removed;
+  `liveSearchRequested: SeapLiveSearchRequest` was added, together with the `hostCpvPrefixes`/`hostCounties`,
+  `hostCriteriaLoaded`, `activeCriteriaLabel`, `liveSearching`, `searchBusy`, `liveSearchMessage` and
+  `liveSearchError` inputs.
+* **The manual fallback seeds only loaded criteria.** `hostCriteriaLoaded` is the host's `profileLoaded()` signal and
+  the one-shot seed ignores the host criteria until it is true: the feed resolves the company's saved preferences
+  asynchronously, and seeding before that would display „Niciun prefix CPV / Toată țara” while the feed below is
+  filtered by those very preferences — a click would then have searched (and rewritten the criteria) with nothing.
+
+Page flow after the follow-up:
+`header → Cum începi (only without a company) → AI SEARCH (describe | criteria | manual fallback, with Perioadă +
+Caută în SEAP) → DIRECT HIT → REZULTATE`; the AI panel stays the only elevated card.
+
+Tests: the feed spec asserts the composition order (assistant → live search → Direct Hit → results), the absence of
+`details.filters`, the single criteria editor, `listTenders()` payloads **without** radius/county, and the one-request
+live search; the assistant spec asserts the AI-unavailable editor (seeded from the host criteria), the
+`hostCriteriaLoaded` gate (no seed, hence no false „no filters”, before the host resolved them), the live-search
+payload (criteria + period) and the describe state (`criteria: null`). 40 files / 246 tests green; `pnpm build` clean.
+
+Verification (§27, follow-up): the new composition was rendered again in real Chromium through a **temporary**
+mocked-API harness (dev server + API interception) — 1440px and 390px in the first-run, with-company, AI-unavailable
+and criteria-preview states — and the harness was deleted before committing. It confirmed one panel with the live
+search inside it, one criteria editor, one primary action per state, no `details.filters` and no horizontal overflow
+at 390px; it also caught the seeding race described above, which the unit suite had passed because its mocks resolve
+synchronously.
+

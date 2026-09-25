@@ -24,6 +24,11 @@ class FeedHostComponent {}
 
 describe('SeapTendersComponent', () => {
   beforeEach(() => localStorage.setItem('compaspot.language', 'ro'));
+  beforeEach(() => {
+    // The assistant's availability mock is shared by every test that spreads `assistantSeapCalls`: reset it so the
+    // AI-unavailable tests never leak into the next test.
+    assistantSeapCalls.matchTenderAvailability.mockReturnValue(of({ enabled: true, modelAvailable: true }));
+  });
   afterEach(() => localStorage.removeItem('compaspot.language'));
 
   const company = { id: 'company-1', name: 'SC Test', role: 'Proprietar' as const };
@@ -80,62 +85,83 @@ describe('SeapTendersComponent', () => {
   }
 
   /**
-   * Group 3: the manual filters are collapsed by default (UX spec §8), so every test that inspects or drives
-   * them opens the section first — exactly like a user would.
+   * Group 3 Part 2: the manual criteria editor + the „Caută în SEAP” control live INSIDE the AI panel, and the
+   * editor is displayed when the AI is unavailable. These helpers reach them the way a user would.
    */
-  function openAdvancedEditing(fixture: ComponentFixture<SeapTendersComponent>) {
-    fixture.componentInstance.advancedFiltersOpen.set(true);
-    fixture.detectChanges();
+  function withoutAssistant() {
+    assistantSeapCalls.matchTenderAvailability.mockReturnValue(of({ enabled: true, modelAvailable: false }));
   }
 
-  it('shows SEAP filters only — the marketplace Category filter is not rendered', () => {
+  const assistantOf = (fixture: ComponentFixture<SeapTendersComponent>) =>
+    fixture.debugElement.query(By.directive(SeapMatchAssistantComponent)).componentInstance as SeapMatchAssistantComponent;
+
+  const buttonWith = (fixture: ComponentFixture<SeapTendersComponent>, label: string) =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find(button => button.textContent?.trim().includes(label))!;
+
+  const textOf = (fixture: ComponentFixture<SeapTendersComponent>) => (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+  it('renders one SEAP search surface — the marketplace Category filter and the duplicated manual block are gone', () => {
     const listTenders = vi.fn().mockReturnValue(of([tender]));
     const fixture = setup(listTenders);
     fixture.detectChanges();
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const text = textOf(fixture);
     // The SEAP page is isolated from the B2B Category entity: no product-category checkboxes.
     expect(text).not.toContain('Categoriile firmei');
     expect(text).not.toContain('Filtrează după categoriile firmei');
-    expect(text).toContain('Filtre SEAP');
-    expect(text).toContain('Doar anunțurile în raza de 30 km de Cluj');
+    // The duplicated manual block („Filtre SEAP” + its own CPV/county editor + „Salvează filtrele”) was removed:
+    // criteria are edited in the AI panel only, and the marketplace radius filter is not part of SEAP any more.
+    expect((fixture.nativeElement as HTMLElement).querySelector('details.filters')).toBeNull();
+    expect(text).not.toContain('Filtre SEAP');
+    expect(text).not.toContain('Salvează filtrele');
+    expect(text).not.toContain('Doar anunțurile în raza de');
     // The tender card shows the derived county and category.
     expect(text).toContain('Cluj');
     expect(text).toContain('Montare de garduri');
-    // The first fetch carries only SEAP filter params (radius inactive, profile county resolved).
-    expect(listTenders).toHaveBeenCalledWith(expect.objectContaining({ radiusKm: null, county: 'Cluj', cpvPrefixes: [], counties: [], status: 'ReadyForBidding' }));
+    // The first fetch carries ONLY SEAP criteria — no radius, no supplier county.
+    expect(listTenders).toHaveBeenCalledWith({ cpvPrefixes: [], counties: [], status: 'ReadyForBidding' });
   });
 
-  it('refetches with the new CPV prefix as soon as a prefix chip is added', () => {
+  it('searches the criteria edited in the panel through the single feed pipeline', () => {
+    withoutAssistant();
     const listTenders = vi.fn().mockReturnValue(of([tender]));
     const fixture = setup(listTenders);
     fixture.detectChanges();
+    listTenders.mockClear();
 
-    openAdvancedEditing(fixture);
     const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[aria-label="Adaugă prefix CPV"]')!;
     input.value = '45233000';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    const addButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Adaugă') && !button.disabled)!;
-    addButton.click();
+    const cpvRow = input.closest('.criteria-add') as HTMLElement;
+    (Array.from(cpvRow.querySelectorAll('button')).find(button => !button.disabled)!).click();
+    fixture.detectChanges();
+    // Editing alone changes nothing: the criteria reach the feed on the explicit search action.
+    expect(listTenders).not.toHaveBeenCalled();
+    expect(textOf(fixture)).toContain('45233000');
+
+    buttonWith(fixture, 'Caută în SEAP').click();
     fixture.detectChanges();
 
-    // The feed is re-fetched immediately with the new query param.
-    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ cpvPrefixes: ['45233000'], counties: [] }));
+    // ONE request carries the edited criteria: the live import, not a second criteria pipeline.
+    expect(listTenders).toHaveBeenCalledTimes(1);
+    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({
+      search: true, cpvPrefixes: ['45233000'], counties: []
+    }));
   });
 
-  it('refetches with the profile radius when the radius filter is enabled', () => {
+  it('never sends the marketplace radius filter to the SEAP feed', () => {
     const listTenders = vi.fn().mockReturnValue(of([tender]));
     const fixture = setup(listTenders);
     fixture.detectChanges();
 
-    const radiusCheck = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    const last = radiusCheck[radiusCheck.length - 1];
-    last.click();
+    expect(listTenders).toHaveBeenLastCalledWith({ cpvPrefixes: [], counties: [], status: 'ReadyForBidding' });
+    buttonWith(fixture, 'Caută în SEAP').click();
     fixture.detectChanges();
 
-    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ radiusKm: 30, county: 'Cluj', cpvPrefixes: [], counties: [], status: 'ReadyForBidding' }));
+    expect(listTenders).toHaveBeenLastCalledWith(expect.not.objectContaining({ radiusKm: expect.anything() }));
+    expect(listTenders).toHaveBeenLastCalledWith(expect.not.objectContaining({ county: expect.anything() }));
   });
 
   it('still lists tenders when the user has no company (no filters shown)', () => {
@@ -281,13 +307,13 @@ describe('SeapTendersComponent', () => {
 
     // Saved profile filters are active from the very first fetch (no re-entry into the chat).
     expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ cpvPrefixes: ['45233000'], counties: ['Cluj'] }));
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Filtre SEAP');
-    expect(text).toContain('Filtrează manual licitațiile după criterii specifice');
-    expect(text).toContain('45233000');
+    // …and they are handed to the AI panel as the starting point of its manual editor.
+    expect(assistantOf(fixture).hostCpvPrefixes()).toEqual(['45233000']);
+    expect(assistantOf(fixture).hostCounties()).toEqual(['Cluj']);
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-seap-match-assistant')).toBeTruthy();
   });
 
-  it('persists advanced filter chip edits to the company profile', async () => {
+  it('has no second save path — the AI panel is the only place that persists preferences', async () => {
     const listTenders = vi.fn().mockReturnValue(of([tender]));
     const saveMatchProfile = vi.fn().mockReturnValue(of({ companyId: company.id, cpvPrefixes: ['45233000'], counties: ['Cluj'] }));
     TestBed.configureTestingModule({
@@ -304,15 +330,12 @@ describe('SeapTendersComponent', () => {
     const fixture = TestBed.createComponent(SeapTendersComponent);
     fixture.detectChanges();
 
-    openAdvancedEditing(fixture);
-    const saveButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Salvează filtrele'))!;
-    saveButton.click();
+    // The feed owns no PUT of its own any more: „Salvează ca preferințe implicite” exists only in the panel.
+    expect(textOf(fixture)).not.toContain('Salvează filtrele');
+    buttonWith(fixture, 'Caută în SEAP').click();
+    fixture.componentInstance.applyAiCriteria({ cpvPrefixes: ['45233000'], counties: ['Cluj'] });
     fixture.detectChanges();
-
-    expect(saveMatchProfile).toHaveBeenCalledWith(company.id, [], []);
-    // Saving re-applies the persisted filters and re-fetches the feed immediately.
-    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ cpvPrefixes: ['45233000'], counties: ['Cluj'] }));
+    expect(saveMatchProfile).not.toHaveBeenCalled();
   });
 
 
@@ -341,7 +364,8 @@ describe('SeapTendersComponent', () => {
     expect(text).toContain('Filtre active: județe: Cluj');
   });
 
-  it('adds a county to the active filters and does not offer already-selected ones in the dropdown', async () => {
+  it('adds a county in the panel editor and does not offer already-selected ones in the dropdown', async () => {
+    withoutAssistant();
     const listTenders = vi.fn().mockReturnValue(of([tender]));
     const profilesWithFilters = {
       getMyCompanies: vi.fn().mockReturnValue(of([company])),
@@ -369,20 +393,23 @@ describe('SeapTendersComponent', () => {
     select.value = 'Iași';
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    openAdvancedEditing(fixture);
-    const addButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Adaugă') && !button.disabled)!;
-    addButton.click();
+    const countyRow = select.closest('.criteria-add') as HTMLElement;
+    (Array.from(countyRow.querySelectorAll('button')).find(button => !button.disabled)!).click();
     fixture.detectChanges();
 
-    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ counties: ['Cluj', 'Iași'] }));
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Județul „Iași” a fost adăugat la filtrele active.');
+    expect(textOf(fixture)).toContain('Iași');
     const optionsAfter = Array.from(select.options).map(option => option.textContent?.trim());
     expect(optionsAfter).not.toContain('Iași');
+
+    buttonWith(fixture, 'Caută în SEAP').click();
+    fixture.detectChanges();
+    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({
+      search: true, counties: ['Cluj', 'Iași'], cpvPrefixes: []
+    }));
   });
 
-  it('refetches immediately when a saved county chip is removed', async () => {
+  it('removes a chip in the panel editor and searches with the remaining criteria', async () => {
+    withoutAssistant();
     const listTenders = vi.fn().mockReturnValue(of([tender]));
     const profilesWithFilters = {
       getMyCompanies: vi.fn().mockReturnValue(of([company])),
@@ -406,8 +433,10 @@ describe('SeapTendersComponent', () => {
       .find(button => button.getAttribute('aria-label') === 'Șterge Cluj')!;
     removeButton.click();
     fixture.detectChanges();
+    buttonWith(fixture, 'Caută în SEAP').click();
+    fixture.detectChanges();
 
-    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ counties: [], cpvPrefixes: [] }));
+    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ counties: [], cpvPrefixes: [], search: true }));
   });
 
   it('searches SEAP with the active parameters, the discovery status and the current-year window', async () => {
@@ -415,22 +444,18 @@ describe('SeapTendersComponent', () => {
     const fixture = setup(listTenders);
     fixture.detectChanges();
 
-    openAdvancedEditing(fixture);
-    const searchButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Caută în SEAP'))!;
-    expect(searchButton).toBeTruthy();
-    searchButton.click();
+    buttonWith(fixture, 'Caută în SEAP').click();
     fixture.detectChanges();
 
     const year = new Date().getFullYear();
-    expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({
+    expect(listTenders).toHaveBeenLastCalledWith({
       search: true,
       from: `${year}-01-01`,
       to: `${year}-12-31`,
       status: 'ReadyForBidding',
       cpvPrefixes: [],
       counties: []
-    }));
+    });
   });
 
   it('does not render the top-of-page vault prompt — the CTA moved into the offer tab', async () => {
@@ -494,10 +519,7 @@ describe('SeapTendersComponent', () => {
     const fixture = setup(listTenders);
     fixture.detectChanges();
 
-    openAdvancedEditing(fixture);
-    const searchButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('Caută în SEAP'))!;
-    searchButton.click();
+    buttonWith(fixture, 'Caută în SEAP').click();
     fixture.detectChanges();
 
     // The previous results stay rendered (no page blanking) and skeleton rows + a status note give feedback.
@@ -609,18 +631,18 @@ describe('SeapTendersComponent', () => {
     expect(getTenderByExternalId).toHaveBeenCalledWith('SCN9999999');
   });
 
-  it('places the AI assistant before the direct-hit lookup and the manual filters', () => {
+  it('places the AI assistant before the direct-hit lookup and the results', () => {
     const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
     fixture.detectChanges();
 
     const html = (fixture.nativeElement as HTMLElement).innerHTML;
     const assistant = html.indexOf('app-seap-match-assistant');
     const directHit = html.indexOf('Număr anunț SEAP (SCN sau CN)');
-    const filters = html.indexOf('aria-label="Filtre anunțuri"');
+    const results = html.indexOf('id="results-title"');
 
     expect(assistant).toBeGreaterThan(-1);
     expect(assistant).toBeLessThan(directHit);
-    expect(directHit).toBeLessThan(filters);
+    expect(directHit).toBeLessThan(results);
   });
 
   it('applies the assistant criteria through the single feed pipeline without writing the profile', () => {
@@ -658,18 +680,28 @@ describe('SeapTendersComponent', () => {
     expect(saveMatchProfile).not.toHaveBeenCalled();
   });
 
-  it('keeps the manual filters collapsed until they are revealed', () => {
+  it('renders exactly one criteria editor — inside the AI panel, and only when it is needed', () => {
     const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
     fixture.detectChanges();
 
-    const details = (fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.filters')!;
-    expect(details).toBeTruthy();
-    expect(details.open).toBe(false);
+    // AI available, nothing described yet: the panel shows the description box only — no editor anywhere.
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('input[aria-label="Adaugă prefix CPV"]').length).toBe(0);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('app-seap-match-assistant').length).toBe(1);
+  });
 
-    fixture.componentInstance.revealAdvancedFilters();
+  it('shows the manual criteria editor in the panel when the AI is unavailable', () => {
+    withoutAssistant();
+    const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
     fixture.detectChanges();
 
-    expect(details.open).toBe(true);
+    const host = fixture.nativeElement as HTMLElement;
+    // The manual fallback is the panel's own editor: displayed once, with no separate „Filtre SEAP” block.
+    expect(host.querySelectorAll('input[aria-label="Adaugă prefix CPV"]').length).toBe(1);
+    expect(host.querySelectorAll('select[aria-label="Alege județul de adăugat"]').length).toBe(1);
+    expect(host.querySelector('details.filters')).toBeNull();
+    expect(textOf(fixture)).toContain('Asistentul de potrivire este indisponibil momentan.');
+    // …and its live SEAP search is the primary control of that state (never a second page-level block).
+    expect(host.querySelector('.seap-live-search button.approve')).toBeTruthy();
   });
 
   it('shows Cum începi only to a first-run user without a company and remembers the dismissal', () => {
@@ -720,16 +752,21 @@ describe('SeapTendersComponent', () => {
     fixture.componentInstance.applyAiCriteria({ cpvPrefixes: ['45233000'], counties: ['Cluj'] });
     fixture.detectChanges();
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const text = textOf(fixture);
     expect(text).toContain('Nu am găsit licitații care corespund criteriilor.');
     expect(text).toContain('Filtre active: județe: Cluj');
 
     const actions = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.state-actions button'));
     expect(actions.map(button => button.textContent?.trim())).toEqual(['Caută în SEAP', 'Modifică filtrele']);
 
+    // „Modifică filtrele” scrolls back to the ONE search surface (the AI panel) — there is no second block.
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
     actions[1].click();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.filters')!.open).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    expect((fixture.nativeElement as HTMLElement).querySelector('details.filters')).toBeNull();
 
     actions[0].click();
     fixture.detectChanges();
@@ -824,21 +861,26 @@ describe('SeapTendersComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent ?? '').toContain('90910000');
   });
 
-  it('renders the directive composition: AI Search → Direct Hit → Filtre SEAP → Rezultate', () => {
+  it('renders the directive composition: AI Search (with the live SEAP search) → Direct Hit → Rezultate', () => {
     const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
     fixture.detectChanges();
 
-    const html = (fixture.nativeElement as HTMLElement).innerHTML;
+    const host = fixture.nativeElement as HTMLElement;
+    const html = host.innerHTML;
     const order = [
-      'Găsește licitații relevante pentru activitatea firmei tale.',
+      'Găsește licitații relevante pentru activitatea firmei tale',
       'app-seap-match-assistant',
+      'seap-live-search',
       'id="direct-hit-title"',
-      'aria-label="Filtre anunțuri"',
       'id="results-title"'
     ].map(anchor => html.indexOf(anchor));
 
     expect(order.every(index => index > -1)).toBe(true);
     expect([...order].sort((left, right) => left - right)).toEqual(order);
+    // ONE AI surface with the live search inside it, and no duplicated manual block underneath.
+    expect(host.querySelectorAll('app-seap-match-assistant').length).toBe(1);
+    expect(host.querySelector('details.filters')).toBeNull();
+    expect(host.querySelectorAll('.seap-live-search').length).toBe(1);
   });
 
   it('gives the initial page exactly one primary action and keeps the fast paths secondary', () => {
@@ -850,20 +892,11 @@ describe('SeapTendersComponent', () => {
     expect(host.querySelectorAll('button.approve').length).toBe(1);
     // … the duplicated „Filtre avansate” button next to it is gone (§7 mock) …
     expect(host.querySelector('.actions button.approve + button.secondary')).toBeNull();
+    // … the live SEAP search sits inside the panel as a secondary control, not as a page-level primary …
+    expect(host.querySelectorAll('.seap-live-search button.secondary').length).toBe(1);
+    expect(host.querySelectorAll('.seap-live-search button.approve').length).toBe(0);
     // … and Direct Hit renders as a secondary control, not a second primary CTA (§15).
     expect(host.querySelector('.direct-hit-row button.secondary')).toBeTruthy();
     expect(host.querySelectorAll('.direct-hit-row button.approve').length).toBe(0);
-  });
-
-  it('reveals the manual filters when the assistant delegates to them', () => {
-    const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
-    fixture.detectChanges();
-    const assistant = fixture.debugElement.query(By.directive(SeapMatchAssistantComponent))
-      .componentInstance as SeapMatchAssistantComponent;
-
-    assistant.manualSearchRequested.emit();
-    fixture.detectChanges();
-
-    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.filters')!.open).toBe(true);
   });
 });

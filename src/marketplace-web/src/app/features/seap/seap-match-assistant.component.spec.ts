@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { SeapService, SeapTenderMatchResult } from '../../core/seap/seap.service';
-import { SeapMatchAssistantComponent } from './seap-match-assistant.component';
+import { SeapLiveSearchRequest, SeapMatchAssistantComponent } from './seap-match-assistant.component';
 
 describe('SeapMatchAssistantComponent', () => {
   const ready: SeapTenderMatchResult = {
@@ -41,16 +41,88 @@ describe('SeapMatchAssistantComponent', () => {
 
   const textOf = (fixture: ReturnType<typeof setup>['fixture']) => (fixture.nativeElement as HTMLElement).textContent ?? '';
 
-  it('handles the AI being unavailable by handing the user to the manual filters', () => {
-    const { fixture, component } = setup({ availability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: false })) });
-    const manual = vi.fn();
-    component.manualSearchRequested.subscribe(manual);
+  it('shows the manual criteria editor once when the AI is unavailable', () => {
+    const { fixture } = setup({ availability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: false })) });
+    fixture.componentRef.setInput('hostCpvPrefixes', ['45233000']);
+    fixture.componentRef.setInput('hostCounties', ['Suceava']);
+    fixture.componentRef.setInput('hostCriteriaLoaded', true);
     fixture.detectChanges();
 
     expect(textOf(fixture)).toContain('Asistentul de potrivire este indisponibil momentan.');
-    buttonWith(fixture, 'Folosește filtrele avansate').click();
-    expect(manual).toHaveBeenCalledTimes(1);
+    // The manual fallback IS the criteria editor — displayed exactly once, seeded from the host's active criteria
+    // (never twice, and never a separate collapsed filter block).
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('input[aria-label="Adaugă prefix CPV"]').length).toBe(1);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('select[aria-label="Alege județul de adăugat"]').length).toBe(1);
+    expect(textOf(fixture)).toContain('45233000');
+    expect(textOf(fixture)).toContain('Suceava');
+    // The live SEAP search is that state's primary control and keeps the current-year default.
+    const period = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[aria-label="Perioada căutării în SEAP"]')!;
+    expect(period.options[period.selectedIndex].textContent).toContain(String(new Date().getFullYear()));
+    expect((fixture.nativeElement as HTMLElement).querySelector('.seap-live-search button.approve')).toBeTruthy();
     expect(buttonWith(fixture, 'Încearcă din nou')).toBeTruthy();
+  });
+
+  it('hands „Caută în SEAP” to the host with the criteria it shows and the chosen period', () => {
+    const { fixture, component } = setup({ availability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: false })) });
+    const requests: SeapLiveSearchRequest[] = [];
+    component.liveSearchRequested.subscribe(request => requests.push(request));
+    fixture.componentRef.setInput('hostCpvPrefixes', ['45233000']);
+    fixture.componentRef.setInput('hostCounties', ['Suceava']);
+    fixture.componentRef.setInput('hostCriteriaLoaded', true);
+    fixture.detectChanges();
+
+    component.cpvInput.set('90910000');
+    component.addCpvPrefix();
+    fixture.detectChanges();
+    buttonWith(fixture, 'Caută în SEAP').click();
+
+    expect(requests).toEqual([{
+      period: 'current-year',
+      criteria: { cpvPrefixes: ['45233000', '90910000'], counties: ['Suceava'] }
+    }]);
+
+    const period = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[aria-label="Perioada căutării în SEAP"]')!;
+    period.value = 'all';
+    period.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    buttonWith(fixture, 'Caută în SEAP').click();
+
+    expect(requests[1].period).toBe('all');
+    expect(requests[1].criteria?.cpvPrefixes).toEqual(['45233000', '90910000']);
+  });
+
+  it('seeds the manual editor only once the host reports its criteria as loaded (no empty-criteria race)', () => {
+    const { fixture } = setup({ availability: vi.fn().mockReturnValue(of({ enabled: true, modelAvailable: false })) });
+    fixture.componentRef.setInput('hostCpvPrefixes', ['45233000']);
+    fixture.componentRef.setInput('hostCounties', ['Suceava']);
+    fixture.detectChanges();
+
+    // The host has not resolved its saved preferences yet: the editor must NOT claim „no filters” (the feed below
+    // is filtered) — it stays unseeded until the host says the criteria are loaded.
+    expect(textOf(fixture)).not.toContain('45233000');
+    expect(textOf(fixture)).toContain('Niciun prefix CPV — toate domeniile.');
+
+    fixture.componentRef.setInput('hostCriteriaLoaded', true);
+    fixture.detectChanges();
+
+    expect(textOf(fixture)).toContain('45233000');
+    expect(textOf(fixture)).toContain('Suceava');
+  });
+
+  it('shows no criteria editor while the AI is available and asks the host for its active filters', () => {
+    const { fixture, component } = setup();
+    const requests: SeapLiveSearchRequest[] = [];
+    component.liveSearchRequested.subscribe(request => requests.push(request));
+    fixture.componentRef.setInput('activeCriteriaLabel', 'județe: Suceava');
+    fixture.detectChanges();
+
+    // Describe state: the criteria editor is not rendered at all (one editor for the whole page).
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('input[aria-label="Adaugă prefix CPV"]').length).toBe(0);
+    expect(textOf(fixture)).toContain('Filtre active: județe: Suceava');
+    buttonWith(fixture, 'Caută în SEAP').click();
+
+    // No criteria are handed over: the host keeps whatever it already has active.
+    expect(requests).toEqual([{ period: 'current-year', criteria: null }]);
   });
 
   it('auto-starts from a deep-linked description, asks one clarification then shows the preview', () => {
@@ -169,8 +241,10 @@ describe('SeapMatchAssistantComponent', () => {
     fixture.detectChanges();
 
     expect(textOf(fixture)).toContain('Nu am reușit să identific suficiente criterii pentru această căutare.');
-    expect(textOf(fixture)).toContain('Încearcă să precizezi domeniul, produsul/serviciul sau zona.');
+    expect(textOf(fixture)).toContain('Încearcă să precizezi domeniul, produsul/serviciul sau zona');
     expect(textOf(fixture)).not.toContain('Caută licitații');
+    // The editor is displayed right here instead of a „Filtre avansate” shortcut to a separate block.
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('input[aria-label="Adaugă prefix CPV"]').length).toBe(1);
   });
 
   it('switches to the unavailable state when the interpretation answers with 503', () => {

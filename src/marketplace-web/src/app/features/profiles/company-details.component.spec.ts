@@ -52,16 +52,18 @@ describe('CompanyDetailsComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('SC Ion Balan');
   });
 
-  it('shows the editable interest radius and saves it to the supplier profile', async () => {
-    const fixture = mount();
+  it('shows the editable interest radius (a marketplace setting) and saves it to the supplier profile', async () => {
+    const fixture = mount(true);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
 
-    expect(text).toContain('Rază de interes pentru anunțuri');
-    expect(text).toContain('Anunțuri SEAP');
+    // Group 3 Part 2: the radius is marketplace functionality (not a SEAP filter), so its copy no longer claims
+    // SEAP usage and the editor follows the marketplace flag.
+    expect(text).toContain('Rază de interes pentru potriviri');
+    expect(text).toContain('potrivirile din marketplace');
 
     const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[formControlName="marketRadiusKm"]');
     expect(input).toBeTruthy();
@@ -116,6 +118,10 @@ describe('CompanyDetailsComponent', () => {
     expect(text).toContain('Nișa ta SEAP');
     expect(text).toContain('45233000');
     expect(text).toContain('Cluj');
+    // The interest-radius editor is marketplace functionality too, so it is gone as well (Group 3 Part 2 ruling) —
+    // SEAP narrows by CPV + județe only.
+    expect(text).not.toContain('Rază de interes pentru potriviri');
+    expect((fixture.nativeElement as HTMLElement).querySelector('input[formControlName="marketRadiusKm"]')).toBeNull();
 
     const saveButton = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'))
       .find(button => button.textContent?.includes('Salvează nișa SEAP'))!;

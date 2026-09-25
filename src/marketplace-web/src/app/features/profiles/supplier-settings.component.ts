@@ -100,18 +100,22 @@ import { normalizeCounty, normalizeCpvPrefix } from '../../shared/seap-filters';
     </section>
     }
 
+    @if (features.marketplaceEnabled()) {
+    <!-- Marketplace-only setting: the SEAP surface filters by CPV prefixes + counties and deliberately ignores the
+         interest radius (product-owner ruling, Group 3 Part 2), so this editor follows the marketplace flag (§49). -->
     <section class="profile-card settings-card">
-      <div class="section-heading"><div><p class="eyebrow">Anunțuri SEAP</p><h2>Rază de interes pentru anunțuri</h2></div>
-        <p>Raza din profilul firmei controlează filtrul „Doar anunțurile în raza de X km de județ" din pagina Anunțuri SEAP.</p></div>
+      <div class="section-heading"><div><p class="eyebrow">Profil firmă</p><h2>Rază de interes pentru potriviri</h2></div>
+        <p>Raza din profilul firmei este folosită de potrivirile din marketplace. Anunțurile SEAP se filtrează după codurile CPV și județele din „Nișa ta SEAP”.</p></div>
       <form [formGroup]="interestRadiusForm" (ngSubmit)="saveInterestRadius()">
         <label>Rază de interes (km) *<input type="number" min="1" max="1000" formControlName="marketRadiusKm">
-          <small>Distanța față de județul firmei în care vrei să vezi anunțuri SEAP.</small></label>
+          <small>Distanța față de județul firmei în care vrei să vezi potriviri.</small></label>
         <div class="form-actions"><button [disabled]="interestRadiusForm.invalid || savingInterestRadius()">
           {{ savingInterestRadius() ? 'Se salvează…' : 'Salvează raza de interes' }}
         </button></div>
       </form>
       @if (interestRadiusMessage()) { <p [class.error]="interestRadiusError()" role="status">{{ interestRadiusMessage() }}</p> }
     </section>
+    }
 
   }`,
   styleUrl: './supplier-settings.component.scss',
@@ -290,7 +294,7 @@ export class SupplierSettingsComponent {
     this.profiles.getSupplier(id).subscribe({
       next: profile => {
         this.profiles.saveSupplier(id, { ...profile, marketRadiusKm: this.interestRadiusForm.getRawValue().marketRadiusKm }).subscribe({
-          next: saved => { this.interestRadiusForm.patchValue({ marketRadiusKm: saved.marketRadiusKm }); this.savingInterestRadius.set(false); this.interestRadiusError.set(false); this.interestRadiusMessage.set('Raza de interes a fost salvată. Anunțurile SEAP o folosesc imediat.'); },
+          next: saved => { this.interestRadiusForm.patchValue({ marketRadiusKm: saved.marketRadiusKm }); this.savingInterestRadius.set(false); this.interestRadiusError.set(false); this.interestRadiusMessage.set('Raza de interes a fost salvată.'); },
           error: error => { this.savingInterestRadius.set(false); this.interestRadiusError.set(true); this.interestRadiusMessage.set(error.status === 404 ? 'Completează și salvează mai întâi profilul companiei.' : 'Raza de interes nu a putut fi salvată.'); }
         });
       },

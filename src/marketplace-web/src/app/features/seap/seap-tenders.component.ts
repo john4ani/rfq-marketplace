@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timer } from 'rxjs';
@@ -8,9 +8,8 @@ import { FeaturesService } from '../../core/features/features.service';
 import { CompanyVaultService, SpecificationBidResult, PIPELINE_STAGE_LABELS } from '../../core/companies/company-vault.service';
 import { ProfileService } from '../../core/profiles/profile.service';
 import { SeapTender, SeapService } from '../../core/seap/seap.service';
-import { ROMANIAN_COUNTIES } from '../../shared/romanian-counties';
 import { normalizeCounty, normalizeCpvPrefix } from '../../shared/seap-filters';
-import { SeapAiCriteria, SeapMatchAssistantComponent } from './seap-match-assistant.component';
+import { SeapAiCriteria, SeapLiveSearchRequest, SeapMatchAssistantComponent, SeapSearchPeriod } from './seap-match-assistant.component';
 
 /** SEAP external notice numbers look like SCN1179200 / CN1010518 — the direct-hit lookup input format. */
 const NOTICE_NUMBER_PATTERN = /^(SCN|CN)\d+$/i;
@@ -22,11 +21,11 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
   selector: 'app-seap-tenders',
   imports: [RouterLink, DatePipe, DecimalPipe, SeapMatchAssistantComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [`:host{display:block}.page{display:grid;gap:1.2rem;max-width:76rem}.back-link{display:inline-flex;align-items:center;gap:.4rem;width:fit-content;color:var(--forest);font-weight:750;text-decoration:none;font-size:.92rem}.eyebrow{margin:0;color:var(--forest-light);font-size:.76rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}h1{margin:.15rem 0;font-size:clamp(1.9rem,4vw,2.8rem);letter-spacing:-.04em}.page>p{margin:0;color:var(--muted);line-height:1.5}.card,.state,.filters{padding:1.15rem 1.25rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface);box-shadow:var(--shadow-soft)}.card{display:flex;justify-content:space-between;gap:1.25rem;align-items:center;text-decoration:none;color:inherit;transition:border-color .15s}.card:hover{border-color:color-mix(in srgb,var(--forest) 45%,var(--border))}.card h2{margin:0;font-size:1.1rem}.card p{margin:.2rem 0 0;color:var(--muted);font-size:.9rem}.pill{display:inline-flex;align-items:center;padding:.3rem .72rem;border-radius:999px;font-size:.78rem;font-weight:800}.pill.ready{color:#176b52;background:#e3f2ea}.pill.done{color:var(--forest);background:color-mix(in srgb,var(--sand) 60%,white)}.arrow{flex:0 0 auto;color:var(--forest);font-weight:800}.state{justify-items:center;padding:2rem;text-align:center;color:var(--muted)}.state strong{color:var(--ink)}.state button{min-height:2.6rem;padding:.6rem 1.05rem;border:0;border-radius:.6rem;color:#fff;background:var(--forest);font:inherit;font-weight:800;cursor:pointer}.filters{display:grid;gap:.7rem}.filters-header{display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap}.filters-header strong{font-size:.95rem}.filters-header .company{color:var(--forest);font-weight:750;font-size:.85rem}.checks{display:flex;flex-wrap:wrap;gap:.5rem}.check{display:inline-flex;align-items:center;gap:.4rem;padding:.42rem .8rem;border:1px solid var(--border);border-radius:999px;background:var(--warm-white);font-size:.86rem;font-weight:650;cursor:pointer}.check input{accent-color:var(--forest)}.check.radius{border-style:dashed}.check:has(input:disabled){opacity:.6;cursor:not-allowed}.radius-hint{display:block;margin-top:.25rem;font-size:.74rem;color:var(--muted);font-weight:500}.hint{margin:0;color:var(--muted);font-size:.82rem;line-height:1.45}.upload{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center}.upload input{flex:1 1 18rem}.upload button{min-height:2.6rem;padding:.6rem 1.05rem;border:0;border-radius:.6rem;color:#fff;background:var(--forest);font:inherit;font-weight:800;cursor:pointer}.upload button:disabled{opacity:.55;cursor:not-allowed}.spec-result{display:grid;gap:.6rem;padding:.85rem .95rem;border:1px solid var(--border);border-radius:.8rem;background:var(--warm-white)}.spec-result strong{font-size:.95rem}.downloads{display:flex;flex-wrap:wrap;gap:.6rem}.downloads button{display:inline-flex;padding:.5rem .85rem;border:0;border-radius:.6rem;color:var(--forest);background:color-mix(in srgb,var(--sand) 45%,white);font:inherit;font-weight:800;text-decoration:none;font-size:.85rem;cursor:pointer}.spec-result button{min-height:2.3rem;padding:.4rem .8rem;border:0;border-radius:.6rem;color:var(--forest);background:var(--sand);font:inherit;font-weight:800;cursor:pointer;width:fit-content}.pipeline-progress{display:grid;gap:.45rem;padding:.75rem .95rem;border:1px solid var(--border);border-radius:.7rem;background:var(--warm-white)}.pipeline-progress p{margin:0;color:var(--forest);font-size:.86rem;font-weight:650}.progress-track{height:.5rem;border-radius:999px;background:color-mix(in srgb,var(--sand) 70%,white);overflow:hidden}.progress-bar{height:100%;width:100%;border-radius:999px;background:var(--forest-light);transform-origin:0 50%;animation:pipeline-slide 1.6s ease-in-out infinite}@keyframes pipeline-slide{0%{transform:scaleX(.15)}50%{transform:scaleX(.65)}100%{transform:scaleX(.15)}}.note{padding:.75rem .95rem;border-radius:.7rem;line-height:1.5;font-size:.86rem}.note:not(.error){background:#edf6f1;color:#315947}.note.error{background:#fff0f0;color:#8b2222}.no-company{display:flex;justify-content:space-between;gap:1.1rem;align-items:center;padding:1.05rem 1.25rem;border:1px solid color-mix(in srgb,var(--warm-amber) 55%,var(--border));border-radius:1rem;background:color-mix(in srgb,var(--warm-amber) 12%,var(--surface));box-shadow:var(--shadow-soft)}.no-company strong{display:block;font-size:.98rem}.no-company p{margin:.25rem 0 0;color:var(--muted);font-size:.88rem;line-height:1.5}.no-company a{flex:0 0 auto;display:inline-flex;padding:.6rem 1rem;border-radius:.6rem;color:#fff;background:var(--forest);font-weight:800;text-decoration:none}.list-tabs{display:flex;flex-wrap:wrap;gap:.4rem;padding:.35rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface);box-shadow:var(--shadow-soft);width:fit-content;max-width:100%}.list-tab{padding:.6rem 1rem;border:0;border-radius:.7rem;color:var(--muted);background:transparent;font:inherit;font-size:.9rem;font-weight:750;cursor:pointer;transition:background-color .15s,color .15s}.list-tab:hover,.list-tab:focus-visible{background:color-mix(in srgb,var(--sand) 55%,white)}.list-tab.active,.list-tab[aria-selected="true"]{color:#fff;background:var(--forest)}.search-status{margin:0}.skeleton-rows{display:grid;gap:.7rem}.skeleton-card{pointer-events:none;align-items:center}.sk-block{display:grid;gap:.45rem;flex:1;min-width:0}.sk{display:block;height:.85rem;border-radius:999px;background:linear-gradient(90deg,var(--border) 25%,color-mix(in srgb,var(--sand) 60%,white) 50%,var(--border) 75%);background-size:200% 100%;animation:list-shimmer 1.4s ease-in-out infinite}.sk-title{height:1.05rem;width:58%}.sk-line{width:88%}.sk-line.short{width:62%}.sk-pill{width:7.5rem;height:1.35rem;border-radius:999px;flex:0 0 auto}@keyframes list-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}`, `:host{display:block}.advanced{margin-top:1rem;display:grid;gap:.7rem}.advanced-header{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;flex-wrap:wrap}.advanced-header strong{font-size:.95rem}.advanced-header a{color:var(--forest);font-weight:750;font-size:.85rem}.advanced-editor{display:grid;gap:.8rem}.advanced-field{display:grid;gap:.45rem}.advanced-field label{font-weight:750;font-size:.86rem}.chips{display:flex;flex-wrap:wrap;gap:.45rem}.chip{display:inline-flex;align-items:center;gap:.35rem;padding:.32rem .6rem;border-radius:999px;color:var(--forest);background:color-mix(in srgb,var(--sand) 60%,white);font-size:.8rem;font-weight:750}.chip-remove{border:0;background:transparent;color:inherit;font:inherit;font-weight:900;cursor:pointer;padding:.05rem .15rem;line-height:1}.chip-empty{color:var(--muted);font-size:.82rem}.chip-input{display:flex;gap:.5rem;align-items:center}.chip-input input,.chip-input select{flex:1;min-width:0;padding:.5rem .7rem;border:1px solid var(--border);border-radius:.55rem;font:inherit;background:#fff}.chip-input button,.advanced-actions .save{min-height:2.4rem;padding:.45rem .9rem;border:0;border-radius:.55rem;color:#fff;background:var(--forest);font:inherit;font-weight:800;cursor:pointer}.chip-input button:disabled,.advanced-actions .save:disabled{opacity:.55;cursor:not-allowed}.advanced-actions{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}.advanced-actions .save{min-height:2.6rem}.advanced-actions .hint{color:var(--muted);font-size:.82rem}.filter-summary{margin:.5rem 0 0;padding:.55rem .8rem;border-radius:.6rem;color:#7a5206;background:#faf0d8;font-size:.8rem;line-height:1.45}`],
+  styles: [`:host{display:block}.page{display:grid;gap:1.2rem;max-width:76rem}.back-link{display:inline-flex;align-items:center;gap:.4rem;width:fit-content;color:var(--forest);font-weight:750;text-decoration:none;font-size:.92rem}.eyebrow{margin:0;color:var(--forest-light);font-size:.76rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}h1{margin:.15rem 0;font-size:clamp(1.9rem,4vw,2.8rem);letter-spacing:-.04em}.page>p{margin:0;color:var(--muted);line-height:1.5}.card,.state{padding:1.15rem 1.25rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface);box-shadow:var(--shadow-soft)}.card{display:flex;justify-content:space-between;gap:1.25rem;align-items:center;text-decoration:none;color:inherit;transition:border-color .15s}.card:hover{border-color:color-mix(in srgb,var(--forest) 45%,var(--border))}.card h2{margin:0;font-size:1.1rem}.card p{margin:.2rem 0 0;color:var(--muted);font-size:.9rem}.pill{display:inline-flex;align-items:center;padding:.3rem .72rem;border-radius:999px;font-size:.78rem;font-weight:800}.pill.ready{color:#176b52;background:#e3f2ea}.pill.done{color:var(--forest);background:color-mix(in srgb,var(--sand) 60%,white)}.arrow{flex:0 0 auto;color:var(--forest);font-weight:800}.state{justify-items:center;padding:2rem;text-align:center;color:var(--muted)}.state strong{color:var(--ink)}.state button{min-height:2.6rem;padding:.6rem 1.05rem;border:0;border-radius:.6rem;color:#fff;background:var(--forest);font:inherit;font-weight:800;cursor:pointer}.hint{margin:0;color:var(--muted);font-size:.82rem;line-height:1.45}.upload{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center}.upload input{flex:1 1 18rem}.upload button{min-height:2.6rem;padding:.6rem 1.05rem;border:0;border-radius:.6rem;color:#fff;background:var(--forest);font:inherit;font-weight:800;cursor:pointer}.upload button:disabled{opacity:.55;cursor:not-allowed}.spec-result{display:grid;gap:.6rem;padding:.85rem .95rem;border:1px solid var(--border);border-radius:.8rem;background:var(--warm-white)}.spec-result strong{font-size:.95rem}.downloads{display:flex;flex-wrap:wrap;gap:.6rem}.downloads button{display:inline-flex;padding:.5rem .85rem;border:0;border-radius:.6rem;color:var(--forest);background:color-mix(in srgb,var(--sand) 45%,white);font:inherit;font-weight:800;text-decoration:none;font-size:.85rem;cursor:pointer}.spec-result button{min-height:2.3rem;padding:.4rem .8rem;border:0;border-radius:.6rem;color:var(--forest);background:var(--sand);font:inherit;font-weight:800;cursor:pointer;width:fit-content}.pipeline-progress{display:grid;gap:.45rem;padding:.75rem .95rem;border:1px solid var(--border);border-radius:.7rem;background:var(--warm-white)}.pipeline-progress p{margin:0;color:var(--forest);font-size:.86rem;font-weight:650}.progress-track{height:.5rem;border-radius:999px;background:color-mix(in srgb,var(--sand) 70%,white);overflow:hidden}.progress-bar{height:100%;width:100%;border-radius:999px;background:var(--forest-light);transform-origin:0 50%;animation:pipeline-slide 1.6s ease-in-out infinite}@keyframes pipeline-slide{0%{transform:scaleX(.15)}50%{transform:scaleX(.65)}100%{transform:scaleX(.15)}}.note{padding:.75rem .95rem;border-radius:.7rem;line-height:1.5;font-size:.86rem}.note:not(.error){background:#edf6f1;color:#315947}.note.error{background:#fff0f0;color:#8b2222}.no-company{display:flex;justify-content:space-between;gap:1.1rem;align-items:center;padding:1.05rem 1.25rem;border:1px solid color-mix(in srgb,var(--warm-amber) 55%,var(--border));border-radius:1rem;background:color-mix(in srgb,var(--warm-amber) 12%,var(--surface));box-shadow:var(--shadow-soft)}.no-company strong{display:block;font-size:.98rem}.no-company p{margin:.25rem 0 0;color:var(--muted);font-size:.88rem;line-height:1.5}.no-company a{flex:0 0 auto;display:inline-flex;padding:.6rem 1rem;border-radius:.6rem;color:#fff;background:var(--forest);font-weight:800;text-decoration:none}.list-tabs{display:flex;flex-wrap:wrap;gap:.4rem;padding:.35rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface);box-shadow:var(--shadow-soft);width:fit-content;max-width:100%}.list-tab{padding:.6rem 1rem;border:0;border-radius:.7rem;color:var(--muted);background:transparent;font:inherit;font-size:.9rem;font-weight:750;cursor:pointer;transition:background-color .15s,color .15s}.list-tab:hover,.list-tab:focus-visible{background:color-mix(in srgb,var(--sand) 55%,white)}.list-tab.active,.list-tab[aria-selected="true"]{color:#fff;background:var(--forest)}.search-status{margin:0}.skeleton-rows{display:grid;gap:.7rem}.skeleton-card{pointer-events:none;align-items:center}.sk-block{display:grid;gap:.45rem;flex:1;min-width:0}.sk{display:block;height:.85rem;border-radius:999px;background:linear-gradient(90deg,var(--border) 25%,color-mix(in srgb,var(--sand) 60%,white) 50%,var(--border) 75%);background-size:200% 100%;animation:list-shimmer 1.4s ease-in-out infinite}.sk-title{height:1.05rem;width:58%}.sk-line{width:88%}.sk-line.short{width:62%}.sk-pill{width:7.5rem;height:1.35rem;border-radius:999px;flex:0 0 auto}@keyframes list-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}`, `:host{display:block}.filter-summary{margin:.5rem 0 0;padding:.55rem .8rem;border-radius:.6rem;color:#7a5206;background:#faf0d8;font-size:.8rem;line-height:1.45}`],
   template: `<section class="page">
     <a class="back-link" [routerLink]="features.marketplaceEnabled() ? ['/dashboard'] : ['/account']">← Înapoi</a>
     <header><p class="eyebrow">Achiziții publice</p><h1>Anunțuri SEAP</h1>
-      <p>Găsește licitații relevante pentru activitatea firmei tale.</p></header>
+      <p>Găsește licitații relevante pentru activitatea firmei tale@if (companyName(); as name) { — <strong>{{ name }}</strong> }.</p></header>
 
     @if (showFirstRunHint()) {
       <section class="first-run" role="status" aria-labelledby="first-run-title">
@@ -41,8 +40,14 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
       </section>
     }
 
-    <app-seap-match-assistant [companyId]="companyId()" [initialDescription]="initialDescription()"
-      (searchRequested)="applyAiCriteria($event)" (manualSearchRequested)="revealAdvancedFilters()" />
+    <!-- The ONE search surface: the AI panel owns the criteria editor AND the on-demand „Caută în SEAP” import
+         (moved here from the removed „Filtre SEAP” block — directive Group 3 Part 2 follow-up). -->
+    <app-seap-match-assistant #assistantPanel [companyId]="companyId()" [initialDescription]="initialDescription()"
+      [hostCpvPrefixes]="cpvPrefixes()" [hostCounties]="counties()" [hostCriteriaLoaded]="profileLoaded()"
+      [activeCriteriaLabel]="activeFilterSummary()"
+      [liveSearching]="searching()" [searchBusy]="loading()" [liveSearchMessage]="searchMessage()"
+      [liveSearchError]="searchError()"
+      (searchRequested)="applyAiCriteria($event)" (liveSearchRequested)="runLiveSearch($event)" />
 
     <section class="direct-hit" aria-labelledby="direct-hit-title">
       <h2 class="section-label" id="direct-hit-title">Direct Hit</h2>
@@ -61,64 +66,6 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
         <p class="note" [class.error]="directHitError()" role="status">{{ directHitMessage() }}</p>
       }
     </section>
-
-    @if (profileLoaded()) {
-      <details class="filters" #advancedFilters [open]="advancedFiltersOpen()" (toggle)="onAdvancedToggle($any($event.target).open)" aria-label="Filtre anunțuri">
-        <summary>
-          <strong>Filtre SEAP</strong>
-          <span class="hint">Filtrează manual licitațiile după criterii specifice</span>
-          @if (companyName(); as name) { <span class="company">{{ name }}</span> }
-        </summary>
-        <div class="filters-body">
-        <label class="check radius">
-          <input type="checkbox" [checked]="radiusActive()" [disabled]="!county()" (change)="toggleRadius()" />
-          {{ county() ? 'Doar anunțurile în raza de ' + radiusKm() + ' km de ' + county() : 'Filtru pe rază indisponibil — firma nu are județ configurat' }}
-          <small class="radius-hint">Raza se editează din Cont → Firma → setările firmei.</small>
-        </label>
-          @if (companyId(); as companyId) {
-            <div class="advanced-editor">
-              <div class="advanced-field"><label>Coduri CPV</label>
-                <div class="chips">
-                  @for (prefix of cpvPrefixes(); track prefix) {
-                    <span class="chip">{{ prefix }}<button type="button" class="chip-remove" (click)="removeCpvPrefix(prefix)" [attr.aria-label]="'Șterge ' + prefix">×</button></span>
-                  }
-                  @if (cpvPrefixes().length === 0) { <span class="chip-empty">Niciun prefix — toate domeniile</span> }
-                </div>
-                <div class="chip-input"><input [value]="cpvInput()" (input)="cpvInput.set($any($event.target).value)" placeholder="ex. 45233000" aria-label="Adaugă prefix CPV">
-                  <button type="button" (click)="addCpvPrefix()" [disabled]="!normalizeCpvPrefix(cpvInput())">Adaugă</button></div>
-              </div>
-              <div class="advanced-field"><label>Județe</label>
-                <div class="chips">
-                  @for (county of counties(); track county) {
-                    <span class="chip">{{ county }}<button type="button" class="chip-remove" (click)="removeCounty(county)" [attr.aria-label]="'Șterge ' + county">×</button></span>
-                  }
-                  @if (counties().length === 0) { <span class="chip-empty">Toată țara</span> }
-                </div>
-                <div class="chip-input"><select [value]="countyDraft()" (change)="countyDraft.set($any($event.target).value)" aria-label="Alege județul de adăugat">
-                    <option value="">Alege județul</option>@for (county of availableCounties(); track county) { <option [value]="county">{{ county }}</option> }</select>
-                  <button type="button" (click)="addCounty()" [disabled]="!countyDraft()">Adaugă</button></div>
-              </div>
-              <div class="advanced-actions">
-                <button type="button" class="save" [disabled]="advancedSaving()" (click)="saveAdvancedFilters()">{{ advancedSaving() ? 'Se salvează…' : 'Salvează filtrele' }}</button>
-                <span class="hint">Salvate pe profilul firmei și folosite ca implicit la fiecare vizită.</span>
-              </div>
-              @if (advancedMessage()) { <p class="note" [class.error]="advancedError()" role="alert">{{ advancedMessage() }}</p> }
-            </div>
-          } @else {
-            <p class="hint">Adaugă o firmă pentru a salva filtre avansate.</p>
-          }
-          <div class="live-search">
-            <label for="seap-search-period">Perioadă</label>
-            <select id="seap-search-period" [value]="searchPeriod()" (change)="searchPeriod.set($any($event.target).value)" aria-label="Perioada căutării în SEAP">
-              <option value="current-year">Anul curent ({{ currentYear() }})</option>
-              <option value="all">Tot istoricul</option>
-            </select>
-            <button type="button" class="save" (click)="searchInSeap()" [disabled]="searching() || loading()">{{ searching() ? 'Se caută în SEAP…' : 'Caută în SEAP' }}</button>
-          </div>
-          @if (searchMessage()) { <p class="note" [class.error]="searchError()" role="status">{{ searchMessage() }}</p> }
-        </div>
-      </details>
-    }
 
     <section class="results" aria-labelledby="results-title">
       <h2 class="section-label" id="results-title">Rezultate</h2>
@@ -149,12 +96,12 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
               <strong>Nu am găsit licitații care corespund criteriilor.</strong>
               @if (activeFilterSummary(); as summary) { <p class="filter-summary">Filtre active: {{ summary }}</p> }
               <div class="state-actions">
-                <button type="button" (click)="searchInSeap()" [disabled]="searching()">Caută în SEAP</button>
-                <button type="button" (click)="revealAdvancedFilters()">Modifică filtrele</button>
+                <button type="button" (click)="searchInSeap('current-year')" [disabled]="searching()">Caută în SEAP</button>
+                <button type="button" (click)="focusAssistant()">Modifică filtrele</button>
               </div>
             </section>
           } @else {
-            <section class="state"><strong>{{ emptyStateTitle() }}</strong><p>{{ emptyStateHint() }}</p>@if (activeFilterSummary(); as summary) { <p class="filter-summary">Filtre active: {{ summary }}</p> }<div class="state-actions"><button type="button" (click)="revealAdvancedFilters()">Deschide filtrele</button></div></section>
+            <section class="state"><strong>{{ emptyStateTitle() }}</strong><p>{{ emptyStateHint() }}</p>@if (activeFilterSummary(); as summary) { <p class="filter-summary">Filtre active: {{ summary }}</p> }@if (listMode() === 'search') { <div class="state-actions"><button type="button" (click)="searchInSeap('current-year')" [disabled]="searching()">Caută în SEAP</button></div> }</section>
           }
         } @else if (tenders().length > 0) {
           @for (tender of tenders(); track tender.id) {
@@ -230,18 +177,11 @@ export class SeapTendersComponent {
   readonly isAdmin = computed(() => this.auth.isAdministrator());
   readonly companyId = signal<string | null>(null);
   readonly companyName = signal<string | null>(null);
-  readonly county = signal<string | null>(null);
-  readonly radiusKm = signal(0);
-  readonly radiusActive = signal(false);
+  /** The ONE SEAP search state: CPV prefixes + counties. Written by the AI panel (preview or manual editor) and
+   *  read by `load()` — never a second copy, never a second engine. The company's `MarketRadiusKm` is deliberately
+   *  NOT part of it: the radius belongs to the marketplace surface, not to SEAP (product-owner ruling, Group 3). */
   readonly cpvPrefixes = signal<string[]>([]);
   readonly counties = signal<string[]>([]);
-  readonly cpvInput = signal('');
-  readonly countyDraft = signal('');
-  readonly advancedSaving = signal(false);
-  readonly advancedMessage = signal('');
-  readonly advancedError = signal(false);
-  readonly searchPeriod = signal<'current-year' | 'all'>('current-year');
-  readonly currentYear = computed(() => new Date().getFullYear());
   readonly searching = signal(false);
   readonly searchMessage = signal('');
   readonly searchError = signal(false);
@@ -255,8 +195,6 @@ export class SeapTendersComponent {
   readonly listMode = signal<'search' | 'history'>('search');
   /** Placeholder row count for the non-blocking skeleton while the feed/search loads. */
   readonly skeletonRows = signal([0, 1, 2, 3, 4]);
-  /** Advanced (manual) filters are collapsed by default (UX spec §8) — the AI assistant is the primary entry. */
-  readonly advancedFiltersOpen = signal(false);
   /** True while the ACTIVE criteria came from the AI assistant; drives the §11 zero-results copy. */
   readonly aiCriteriaApplied = signal(false);
   /** „Cum începi” (§6.3): shown only to a first-run user without a company, dismissible once. */
@@ -267,17 +205,19 @@ export class SeapTendersComponent {
    * live SEAP search can never overwrite a newer criteria-driven load (and vice versa).
    */
   private requestGeneration = 0;
+  /**
+   * „Caută în SEAP” awaiting the criteria effect: the panel hands over criteria AND asks for the live import, so
+   * the effect must run the import instead of the plain local load — exactly one request either way.
+   * A plain field (not a signal): it must never re-trigger the effect by itself.
+   */
+  private pendingLiveSearch: SeapSearchPeriod | null = null;
   /** Deep link `/seap/tenders?description=…` (marketplace assisted intake): prefills and auto-starts the assistant. */
   readonly initialDescription = signal(this.route.snapshot.queryParamMap.get('description') ?? '');
-  private readonly advancedElement = viewChild<ElementRef<HTMLDetailsElement>>('advancedFilters');
-  readonly normalizeCpvPrefix = normalizeCpvPrefix;
-  readonly countiesList = ROMANIAN_COUNTIES;
-  readonly availableCounties = computed(() => this.countiesList.filter(county => !this.counties().includes(county)));
+  private readonly assistantElement = viewChild<HTMLElement, ElementRef<HTMLElement>>('assistantPanel', { read: ElementRef });
   readonly activeFilterSummary = computed<string | null>(() => {
     const parts: string[] = [];
     if (this.counties().length) parts.push(`județe: ${this.counties().join(', ')}`);
     if (this.cpvPrefixes().length) parts.push(`CPV: ${this.cpvPrefixes().join(', ')}`);
-    if (this.radiusActive()) parts.push(`rază: ${this.radiusKm()} km`);
     return parts.length ? parts.join('; ') : null;
   });
   /** Per-tab empty state: the discovery tab is a live feed, the history tab is the company activity log. */
@@ -286,7 +226,7 @@ export class SeapTendersComponent {
     : 'Nu există anunțuri potrivite.');
   readonly emptyStateHint = computed(() => this.listMode() === 'history'
     ? 'Ofertele generate vor apărea aici, inclusiv după expirarea termenului anunțului.'
-    : 'Schimbă filtrele sau caută în SEAP pentru a aduce anunțuri noi.');
+    : 'Caută în SEAP pentru a aduce anunțuri noi sau descrie altfel căutarea în panoul de sus.');
   readonly specFile = signal<File | null>(null);
   readonly specBusy = signal(false);
   readonly specMessage = signal('');
@@ -301,11 +241,22 @@ export class SeapTendersComponent {
 
   constructor() {
     this.loadProfile();
-    // Reactive feed: any filter change (CPV/county chips, radius toggle, saved profile) re-fetches the
-    // tenders with the current query params. profileLoaded gates the initial fetch so the saved SEAP
-    // Tender Match filters (CPV prefixes + counties) apply from the very first request.
+    // Reactive feed: any CRITERIA change (AI preview or the panel's manual editor) re-fetches the tenders with the
+    // current query params. profileLoaded gates the initial fetch so the saved SEAP Tender Match filters (CPV
+    // prefixes + counties) apply from the very first request. When the criteria change came from „Caută în SEAP”,
+    // the very same effect run performs the on-demand import instead — still exactly one request.
     effect(() => {
       if (!this.profileLoaded()) return;
+      // Read the criteria explicitly: the change must re-run this effect even when the request is routed below.
+      this.cpvPrefixes();
+      this.counties();
+      const period = this.pendingLiveSearch;
+      if (period) {
+        this.pendingLiveSearch = null;
+        // untracked: the live import reads/writes its own busy signals, and those must never re-run THIS effect.
+        untracked(() => this.searchInSeap(period));
+        return;
+      }
       this.load();
     });
   }
@@ -319,8 +270,6 @@ export class SeapTendersComponent {
         this.companyId.set(company.id);
         this.profiles.getSupplier(company.id).subscribe({
           next: profile => {
-            this.county.set(profile.county || null);
-            this.radiusKm.set(profile.marketRadiusKm);
             this.cpvPrefixes.set(profile.seapCpvPrefixes ?? []);
             this.counties.set(profile.seapCounties ?? []);
             this.profileLoaded.set(true);
@@ -332,44 +281,57 @@ export class SeapTendersComponent {
     });
   }
 
-  toggleRadius(): void {
-    this.radiusActive.set(!this.radiusActive());
-    this.aiCriteriaApplied.set(false);
+  /**
+   * Applies the criteria produced by the AI assistant („Caută licitații”).
+   *
+   * ARCHITECTURAL RULE: there is exactly one tender-result loading pipeline. The assistant produces criteria and
+   * never calls listTenders(). This method writes only the SAME signals the panel's manual editor writes; the
+   * existing effect() then re-runs load(), which stays the only place that builds the criteria-driven
+   * SeapTenderFilter and the only caller of listTenders() for that pipeline. searchInSeap() is the pre-existing,
+   * user-triggered live SEAP import on the same endpoint (guarded by the same generation token) — not a second
+   * criteria pipeline. No HTTP call and no profile write happens here — „Caută licitații” never saves anything.
+   */
+  applyAiCriteria(criteria: SeapAiCriteria): void {
+    this.writeCriteria(criteria, true);
   }
 
   /**
-   * Applies the criteria produced by the AI assistant.
-   *
-   * ARCHITECTURAL RULE: there is exactly one tender-result loading pipeline. The assistant produces criteria and
-   * never calls listTenders(). This method writes only the SAME signals the manual filters write; the existing
-   * effect() then re-runs load(), which stays the only place that builds the criteria-driven SeapTenderFilter and
-   * the only caller of listTenders() for that pipeline. searchInSeap() is the pre-existing, user-triggered live
-   * SEAP import on the same endpoint (guarded by the same generation token) — not a second criteria pipeline.
-   * No HTTP call and no profile write happens here — „Caută licitații” never saves anything.
+   * „Caută în SEAP” from the panel. `criteria` carries the criteria the panel was showing (null when it showed
+   * none — the describe state — and the criteria already active stay in place) and the publication period.
+   * Exactly ONE request runs: when the criteria change, the criteria effect routes that very request to the live
+   * import instead of the local load; when they did not change, no effect run follows and the import starts here.
    */
-  applyAiCriteria(criteria: SeapAiCriteria): void {
+  runLiveSearch(request: SeapLiveSearchRequest): void {
+    if (!request.criteria) { this.searchInSeap(request.period); return; }
+    this.pendingLiveSearch = request.period;
+    if (!this.writeCriteria(request.criteria, false)) {
+      this.pendingLiveSearch = null;
+      this.searchInSeap(request.period);
+    }
+  }
+
+  /**
+   * Writes criteria into the ONE search state (the same signals `load()` consumes) and returns whether they
+   * actually changed — i.e. whether the criteria effect will re-run for this write.
+   */
+  private writeCriteria(criteria: SeapAiCriteria, fromAi: boolean): boolean {
+    const before = `${this.cpvPrefixes().join('|')}#${this.counties().join('|')}`;
     this.cpvPrefixes.set(this.normalizeValues(criteria.cpvPrefixes, normalizeCpvPrefix));
     this.counties.set(this.normalizeValues(criteria.counties, normalizeCounty));
-    this.aiCriteriaApplied.set(true);
-    this.advancedMessage.set('');
-    this.advancedError.set(false);
+    this.aiCriteriaApplied.set(fromAi);
+    return before !== `${this.cpvPrefixes().join('|')}#${this.counties().join('|')}`;
   }
 
-  /** Reveals the manual filters (assistant fallback: AI unavailable, no useful criteria, or „Modifică filtrele”). */
-  revealAdvancedFilters(): void {
-    this.advancedFiltersOpen.set(true);
-    setTimeout(() => {
-      const target = this.advancedElement()?.nativeElement;
-      // jsdom (unit tests) does not implement scrollIntoView — never assume it exists.
-      if (target && typeof target.scrollIntoView === 'function') {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    });
-  }
-
-  /** Mirrors the native <details> toggle back into the signal so the panel state has one owner. */
-  onAdvancedToggle(open: boolean): void {
-    this.advancedFiltersOpen.set(open);
+  /**
+   * Scrolls back to the one search surface (zero-results „Modifică filtrele”). There is no separate manual filter
+   * block to reveal any more: criteria are edited in the AI panel.
+   */
+  focusAssistant(): void {
+    const target = this.assistantElement()?.nativeElement;
+    // jsdom (unit tests) does not implement scrollIntoView — never assume it exists.
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 
   /** True when an empty feed is the result of AI criteria (UX spec §11 copy + actions instead of the tab copy). */
@@ -408,8 +370,6 @@ export class SeapTendersComponent {
     this.loading.set(true);
     this.error.set(false);
     this.service.listTenders({
-      radiusKm: this.radiusActive() ? this.radiusKm() : null,
-      county: this.county(),
       cpvPrefixes: this.cpvPrefixes(),
       counties: this.counties(),
       status: this.listMode() === 'history' ? 'BidGenerated' : 'ReadyForBidding'
@@ -427,72 +387,22 @@ export class SeapTendersComponent {
     });
   }
 
-  addCpvPrefix(): void {
-    const value = this.normalizeCpvPrefix(this.cpvInput());
-    if (!value) return;
-    this.cpvPrefixes.update(prefixes => prefixes.includes(value) ? prefixes : [...prefixes, value]);
-    this.cpvInput.set('');
-    this.advancedMessage.set(`Prefixul CPV ${value} a fost adăugat la filtrele active.`);
-    this.advancedError.set(false);
-    this.aiCriteriaApplied.set(false);
-  }
-
-  removeCpvPrefix(prefix: string): void {
-    this.cpvPrefixes.update(prefixes => prefixes.filter(item => item !== prefix));
-    this.aiCriteriaApplied.set(false);
-  }
-
-  addCounty(): void {
-    const value = normalizeCounty(this.countyDraft());
-    if (!value) return;
-    this.counties.update(counties => counties.includes(value) ? counties : [...counties, value]);
-    this.countyDraft.set('');
-    this.advancedMessage.set(`Județul „${value}” a fost adăugat la filtrele active.`);
-    this.advancedError.set(false);
-    this.aiCriteriaApplied.set(false);
-  }
-
-  removeCounty(county: string): void {
-    this.counties.update(counties => counties.filter(item => item !== county));
-    this.aiCriteriaApplied.set(false);
-  }
-
-  saveAdvancedFilters(): void {
-    const companyId = this.companyId();
-    if (!companyId || this.advancedSaving()) return;
-    this.advancedSaving.set(true);
-    this.advancedMessage.set('');
-    this.advancedError.set(false);
-    this.service.saveMatchProfile(companyId, this.cpvPrefixes(), this.counties()).subscribe({
-      next: saved => {
-        this.cpvPrefixes.set(saved.cpvPrefixes);
-        this.counties.set(saved.counties);
-        this.advancedSaving.set(false);
-        this.advancedMessage.set('Filtrele avansate au fost salvate pe profilul firmei.');
-      },
-      error: () => {
-        this.advancedSaving.set(false);
-        this.advancedError.set(true);
-        this.advancedMessage.set('Filtrele nu au putut fi salvate.');
-      }
-    });
-  }
-
-  /** „Caută în SEAP": takes the active filter parameters and the chosen period, fetches matching notices
+  /**
+   * „Caută în SEAP”: takes the active criteria and the chosen period, fetches matching notices
    * straight from the live e-licitatie.ro search, imports them, and shows the refreshed feed. Defaults to
    * the current year; "Tot istoricul" leaves the date window open (older notices). The request runs in the
-   * background — the current list stays visible and skeleton rows + a status note keep the UI responsive. */
-  searchInSeap(): void {
+   * background — the current list stays visible and skeleton rows + a status note keep the UI responsive.
+   * The criteria are the ONES ALREADY ACTIVE (the panel wrote them before asking, or asked without criteria).
+   */
+  searchInSeap(period: SeapSearchPeriod): void {
     if (this.searching() || this.loading()) return;
     const generation = ++this.requestGeneration;
     this.searching.set(true);
     this.searchError.set(false);
     this.searchMessage.set('');
     const year = new Date().getFullYear();
-    const currentYearOnly = this.searchPeriod() === 'current-year';
+    const currentYearOnly = period === 'current-year';
     this.service.listTenders({
-      radiusKm: this.radiusActive() ? this.radiusKm() : null,
-      county: this.county(),
       cpvPrefixes: this.cpvPrefixes(),
       counties: this.counties(),
       status: this.listMode() === 'history' ? 'BidGenerated' : 'ReadyForBidding',

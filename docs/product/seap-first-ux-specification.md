@@ -527,15 +527,15 @@ Desktop:
 │ │ [ descrie ce te interesează...                ] │ │
 │ │                                                  │ │
 │ │ [ Caută cu AI ]                                  │ │
+│ │ ──────────────────────────────────────────────── │ │
+│ │ Coduri CPV / Județe        (the only editor)     │ │
+│ │ Perioadă [ Anul curent ]   [ Caută în SEAP ]     │ │
 │ └──────────────────────────────────────────────────┘ │
 │                                                      │
-│ ┌───────────────┐  ┌─────────────────────────────┐  │
-│ │ Am deja un    │  │ Filtre avansate            │  │
-│ │ anunț         │  │ CPV / județe / perioadă    │  │
-│ │ SCN / CN      │  │                             │  │
-│ │ [Importă]     │  │ [Deschide filtre]          │  │
-│ └───────────────┘  └─────────────────────────────┘  │
+│ DIRECT HIT                                           │
+│ Am deja un anunț — SCN / CN      [ Deschide anunțul ]│
 │                                                      │
+│ REZULTATE                                            │
 │ Active criteria / results                            │
 │                                                      │
 │ Tender cards                                         │
@@ -543,6 +543,12 @@ Desktop:
 ```
 
 The actual implementation must adapt this hierarchy to the existing component/layout system, but MUST preserve this conceptual ordering.
+
+There is **no separate manual filter block** on this page. The criteria editor (CPV prefixes + counties) and the
+on-demand „Caută în SEAP” control (with its „Perioadă” selector, current year by default) live INSIDE the AI panel —
+they are rendered exactly once, so the same criteria are never edited twice on one screen. The company's
+`MarketRadiusKm` is deliberately NOT part of the SEAP surface: the radius belongs to the marketplace, and a county
+criterion already expresses location here.
 
 ---
 
@@ -690,8 +696,12 @@ Heading:
 Chips:
 
 * CPV / categorie;
-* județe;
-* radius if applicable.
+* județe.
+
+(No radius chip: the SEAP surface has no interest-radius criterion — that setting belongs to the marketplace.)
+
+The same preview doubles as the criteria editor: `Adaugă cod CPV` / `Adaugă județ` edit the criteria the search will
+run with, and it is the ONLY criteria editor on the page.
 
 Supporting AI explanation:
 
@@ -715,6 +725,14 @@ Tertiary:
 
 Do NOT automatically save.
 
+Below the criteria, in the same panel, the on-demand import control:
+
+**Perioadă** → *Anul curent (YYYY)* (default) / *Tot istoricul* + **Caută în SEAP**
+
+It searches the active criteria on the live SEAP platform and adds what it finds to the results. It is a secondary
+control here („Caută licitații” stays the primary action of this state), and it is the same control the manual
+fallback uses.
+
 ---
 
 # 7.6 AI result invalid / empty
@@ -727,13 +745,14 @@ Message:
 
 Suggestions:
 
-> Încearcă să precizezi domeniul, produsul/serviciul sau zona.
+> Încearcă să precizezi domeniul, produsul/serviciul sau zona — sau adaugă direct codurile CPV și județele mai jos.
 
-Actions:
+Action:
 
 **Încearcă din nou**
 
-**Filtre avansate**
+The criteria editor and the „Perioadă” + „Caută în SEAP” control are displayed right below (there is no separate
+„Filtre avansate” block to open, and no shortcut to one).
 
 ---
 
@@ -745,31 +764,36 @@ Display:
 
 > Asistentul de potrivire este indisponibil momentan.
 
-Primary fallback:
+> Caută manual: adaugă codurile CPV și județele, alege perioada, apoi rulează căutarea în SEAP. Rezultatele afișate nu se pierd.
 
-**Folosește filtrele avansate**
+The panel then shows, in the SAME surfaces as the preview state:
+
+* the criteria editor (`Coduri CPV` + `Adaugă cod CPV`, `Județe` + `Adaugă județ`), pre-filled with the criteria the
+  page already has active (the company's saved preferences), so what is displayed is what will be searched; the seed
+  waits until the page has finished resolving them, so the panel never shows „no filters” while the feed below is
+  filtered by those very preferences (and a click can never search with, or overwrite them with, nothing);
+* **Perioadă** + **Caută în SEAP** (primary control of this state, current year by default).
 
 Secondary:
 
 **Încearcă din nou**
 
-Manual search remains usable.
+Manual search remains usable — never a dead end and never a second filter block.
 
 # 8. PAGE 6 — ADVANCED SEARCH
 
 ## Location
 
-Same `/seap/tenders` page.
+Inside the AI panel of the same `/seap/tenders` page. There is **no separate collapsed filter block** any more: the
+manual path is the panel's own criteria editor, displayed when the AI is unavailable (and reused by the preview).
 
-Collapsed by default — the WHOLE block (radius, CPV, counties, live search) is hidden behind the summary.
+Header (AI unavailable):
 
-Header:
-
-**Filtre SEAP**
+**Asistentul de potrivire este indisponibil momentan.**
 
 Supporting:
 
-> Filtrează manual licitațiile după criterii specifice
+> Caută manual: adaugă codurile CPV și județele, alege perioada, apoi rulează căutarea în SEAP.
 
 ---
 
@@ -781,19 +805,20 @@ CPV chips/input.
 
 ### Locație
 
-Counties.
-
-### Razã
-
-Existing radius control where applicable.
+Counties chips/select.
 
 ### Perioadă
 
-Existing period control.
+**Anul curent (YYYY)** (default) / **Tot istoricul** — controls the on-demand „Caută în SEAP” publication window.
 
 ### Status
 
 Only statuses actually supported by backend.
+
+### Razã
+
+NOT part of this page. The company's interest radius is a marketplace setting (`Cont → Firma`, visible while the
+marketplace flag is on) and is not applied to SEAP results; the `Județe` criterion expresses location.
 
 ---
 
@@ -801,7 +826,8 @@ Only statuses actually supported by backend.
 
 Changing filter updates result list using existing search engine.
 
-No separate search implementation.
+The criteria reach the feed through ONE explicit action: **Caută în SEAP** (live import) — editing the chips alone
+does not re-query. No separate search implementation.
 
 ---
 
@@ -823,7 +849,8 @@ After success:
 
 **Preferințe salvate**
 
-Do not silently save.
+Do not silently save — and there is exactly ONE save affordance: the panel's „Salvează ca preferințe implicite”
+(the former „Salvează filtrele” button was a duplicate and was removed).
 
 ---
 
@@ -1039,6 +1066,9 @@ Primary:
 Secondary:
 
 **Modifică filtrele**
+
+(„Modifică filtrele” scrolls back to the AI panel — the only place criteria are edited; there is no hidden filter
+block to reveal.)
 
 ---
 
@@ -1733,9 +1763,11 @@ Never happen automatically.
 # 29. FLOW 7 — MANUAL SEARCH
 
 ```text
-Advanced filters
+AI panel — criteria editor (shown when the AI is unavailable, reused by the preview)
  ↓
-Change filter
+Edit CPV / counties
+ ↓
+Caută în SEAP (one explicit action — editing alone does not re-query)
  ↓
 Same SearchCriteria
  ↓
@@ -1790,14 +1822,14 @@ AI Search
  ↓
 Unavailable
  ↓
-Explanation
+Explanation + criteria editor (same panel, pre-filled with the active criteria)
  ↓
-Filtre avansate
+Perioadă + Caută în SEAP
  ↓
 Manual search
 ```
 
-The user is never trapped.
+The user is never trapped and never sent to a second filter block.
 
 ---
 
@@ -1992,6 +2024,12 @@ Do NOT create parallel versions.
    entry, and a `?description=` deep link (marketplace assisted intake) lands on `/seap/tenders`.
 4. Allow no-company search.
 5. Keep save-default only for company.
+6. Group 3 Part 2 follow-up: the duplicated manual block was removed — the panel's criteria editor is the ONLY
+   editor (shown when the AI is unavailable, reused by the preview), and it is one `<ng-template>` rendered once.
+7. „Perioadă” + „Caută în SEAP” moved from that block INTO the panel; the current-year default is unchanged and the
+   action runs ONE request (the live import replaces the local load for the criteria it carries).
+8. The marketplace interest radius is not applied to SEAP and its „Doar anunțurile în raza de …” control was
+   removed (a `Județe` criterion already expresses location); the Firma editor now follows the marketplace flag.
 
 ---
 
