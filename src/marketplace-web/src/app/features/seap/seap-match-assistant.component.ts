@@ -25,39 +25,36 @@ export interface SeapAiCriteria { cpvPrefixes: string[]; counties: string[]; }
       <p class="status" role="status" aria-live="polite">Se pregătește asistentul…</p>
     } @else if (aiUnavailable()) {
       <div class="unavailable" role="status">
-        <h2>Căutarea asistată AI este momentan indisponibilă.</h2>
-        <p class="muted">Căutarea manuală rămâne disponibilă: poți folosi filtrele avansate fără să pierzi rezultatele afișate.</p>
+        <h2>Asistentul de potrivire este indisponibil momentan.</h2>
+        <p class="muted">Căutarea manuală rămâne disponibilă: filtrele SEAP sunt chiar sub acest panou și rezultatele afișate nu se pierd.</p>
         <div class="actions">
           <button type="button" class="approve" (click)="requestManualFilters()">Folosește filtrele avansate</button>
           <button type="button" class="secondary" (click)="retryAvailability()">Încearcă din nou</button>
         </div>
       </div>
     } @else if (!result()) {
-      <h2>Ce licitații cauți?</h2>
+      <h2 id="seap-ai-question">Ce licitații cauți?</h2>
       <p class="assistant-lead">Descrie în cuvintele tale ce vrei să găsești. Poți menționa domeniul, zona, valoarea sau alte criterii importante.</p>
-      <label for="seap-ai-search-input">Ce licitații te interesează?</label>
-      <textarea id="seap-ai-search-input" [(ngModel)]="input" rows="4" [attr.maxlength]="maxDescriptionLength"
+      <textarea id="seap-ai-search-input" aria-labelledby="seap-ai-question" [(ngModel)]="input" rows="4" [attr.maxlength]="maxDescriptionLength"
         placeholder="Ex.: Lucrări de renovare și eficientizare energetică în Moldova, peste 500.000 lei."></textarea>
       <div class="actions">
         <button type="button" class="approve" (click)="start()" [disabled]="busy() || input.trim().length < minDescriptionLength">{{ busy() ? 'Analizez cerințele…' : 'Caută cu AI' }}</button>
-        <button type="button" class="secondary" (click)="requestManualFilters()">Filtre avansate</button>
       </div>
     } @else {
       <div class="workspace" [class.reviewing]="previewReady()">
         <section class="conversation" aria-label="Descrierea ta">
-          <div class="user-message"><span>Ce ai descris</span><p>{{ input }}</p></div>
+          <div class="user-message"><span>Ai descris:</span><p>{{ input }}</p></div>
           @for (entry of turns(); track $index) {
             <div class="history"><span>Clarificare {{ $index + 1 }}</span><p class="history-question">{{ entry.question }}</p><p><strong>Răspunsul tău:</strong> {{ entry.answer }}</p></div>
           }
           @if (clarificationQuestion()) {
             <div class="question"><span>Întrebare</span><h2>{{ clarificationQuestion() }}</h2>
+              <label class="answer-label" for="seap-ai-answer">Răspunsul tău:</label>
               <div class="answer">
-                <input #answerInput [(ngModel)]="answer" (keyup.enter)="clarify()" placeholder="Scrie răspunsul" aria-label="Răspunsul tău">
-                <button type="button" (click)="clarify()" [disabled]="busy() || !answer.trim()">{{ busy() ? 'Analizez cerințele…' : 'Continuă' }}</button>
+                <input id="seap-ai-answer" #answerInput [(ngModel)]="answer" (keyup.enter)="clarify()" placeholder="Scrie răspunsul" aria-label="Răspunsul tău">
+                <button type="button" (click)="clarify()" [disabled]="busy() || !answer.trim()">{{ busy() ? 'Analizez cerințele…' : 'Răspunde' }}</button>
               </div>
             </div>
-          } @else if (!insufficientCriteria()) {
-            <div class="ready"><strong>Criterii pregătite</strong><p>Nu le salvăm automat. Verifică-le, modifică-le dacă e nevoie, apoi caută.</p></div>
           }
         </section>
         <aside class="understanding">
@@ -75,6 +72,7 @@ export interface SeapAiCriteria { cpvPrefixes: string[]; counties: string[]; }
               @if (cpvPrefixes().length) {
                 <div class="chips">@for (prefix of cpvPrefixes(); track prefix) { <span class="chip">{{ prefix }}<button type="button" class="chip-remove" (click)="removeCpvPrefix(prefix)" [attr.aria-label]="'Șterge ' + prefix">×</button></span> }</div>
               } @else { <p class="muted">Niciun prefix CPV extras.</p> }
+              <p class="add-label">Adaugă cod CPV</p>
               <div class="criteria-add">
                 <input [value]="cpvInput()" (input)="cpvInput.set($any($event.target).value)" (keyup.enter)="addCpvPrefix()" placeholder="ex. 45233000" aria-label="Adaugă prefix CPV">
                 <button type="button" (click)="addCpvPrefix()" [disabled]="!canAddCpv()">Adaugă</button>
@@ -84,6 +82,7 @@ export interface SeapAiCriteria { cpvPrefixes: string[]; counties: string[]; }
               @if (counties().length) {
                 <div class="chips">@for (county of counties(); track county) { <span class="chip">{{ county }}<button type="button" class="chip-remove" (click)="removeCounty(county)" [attr.aria-label]="'Șterge ' + county">×</button></span> }</div>
               } @else { <p class="muted">Toată țara.</p> }
+              <p class="add-label">Adaugă județ</p>
               <div class="criteria-add">
                 <select [value]="countyDraft()" (change)="countyDraft.set($any($event.target).value)" aria-label="Alege județul de adăugat">
                   <option value="">Alege județul</option>@for (county of availableCounties(); track county) { <option [value]="county">{{ county }}</option> }
@@ -94,8 +93,14 @@ export interface SeapAiCriteria { cpvPrefixes: string[]; counties: string[]; }
             <div class="approval-actions">
               <button type="button" class="approve" (click)="requestSearch()" [disabled]="busy()">Caută licitații</button>
               <button type="button" class="secondary" (click)="modify()" [disabled]="busy()">Modifică</button>
-              <button type="button" class="link" (click)="saveDefaults()" [disabled]="saving()">{{ saving() ? 'Se salvează…' : 'Salvează ca preferințe implicite' }}</button>
-              @if (!companyId()) { <a class="link" routerLink="/account/company/new">Adaugă firma pentru a salva preferințele</a> }
+            </div>
+            <div class="save-default">
+              <p class="save-title">Salvează pentru căutările viitoare</p>
+              <div class="actions">
+                <button type="button" class="link" (click)="saveDefaults()" [disabled]="saving()">{{ saving() ? 'Se salvează…' : 'Salvează ca preferințe implicite' }}</button>
+                @if (!companyId()) { <a class="link" routerLink="/account/company/new">Adaugă firma pentru a salva preferințele</a> }
+              </div>
+              <p class="muted">Nu le salvăm automat — rămân doar în această căutare până apeși Salvează.</p>
             </div>
           }
         </aside>

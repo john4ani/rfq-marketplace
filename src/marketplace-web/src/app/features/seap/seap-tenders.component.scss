@@ -1,15 +1,48 @@
+/* Composition contract (UI/UX directive Group 3 Part 2): ONE guided discovery flow — AI Search → Direct Hit →
+   collapsed manual filters → results. The AI panel is the only elevated card; the rest is deliberately quieter. */
+
 /* Group 3 additions to Anunțuri SEAP: the „Cum începi” hint, the collapsed manual filters and the AI
    zero-results actions. The AI assistant panel itself is styled by seap-match-assistant.component.scss. */
-.first-run { display: grid; gap: .9rem; padding: 1.1rem 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); box-shadow: var(--shadow-soft); }
+.first-run { display: grid; gap: .9rem; padding: 1.05rem 1.25rem; border: 1px dashed var(--border); border-radius: 1rem; background: color-mix(in srgb, var(--warm-white) 70%, white); }
 .first-run > div > strong { font-size: 1rem; }
 .first-run ol { display: grid; gap: .6rem; margin: .6rem 0 0; padding-left: 1.1rem; }
 .first-run li { display: grid; gap: .15rem; color: var(--muted); line-height: 1.45; }
 .first-run li strong { color: var(--ink); }
-.first-run button { justify-self: start; padding: .6rem 1.05rem; border: 0; border-radius: .6rem; color: #fff; background: var(--forest); font: inherit; font-weight: 800; cursor: pointer; }
-details.advanced { display: grid; gap: .7rem; }
-details.advanced > summary { display: grid; gap: .15rem; cursor: pointer; }
-details.advanced > summary strong { font-size: .95rem; }
-details.advanced > summary .hint { color: var(--muted); font-weight: 400; }
+.first-run button { justify-self: start; padding: .55rem 1rem; border: 1px solid var(--border); border-radius: .6rem; color: var(--forest); background: var(--warm-white); font: inherit; font-weight: 800; cursor: pointer; }
+.section-label { margin: 0; color: var(--forest-light); font-size: .74rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.direct-hit, .results { display: grid; gap: .7rem; padding-top: 1.15rem; border-top: 1px solid var(--border); }
+.direct-hit-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.direct-hit-row label { color: var(--forest); font-size: .9rem; font-weight: 750; }
+.direct-hit-row input { flex: 1 1 14rem; min-width: 0; padding: .55rem .8rem; border: 1px solid var(--border); border-radius: .6rem; background: #fff; font: inherit; }
+.direct-hit-row .secondary { flex: 0 0 auto; min-height: 2.6rem; padding: .55rem 1rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--warm-white); color: var(--forest); font: inherit; font-weight: 800; cursor: pointer; }
+.direct-hit-row .secondary:disabled { opacity: .55; cursor: not-allowed; }
+.direct-hit .note { margin: 0; }
+details.filters { display: grid; gap: .7rem; padding: 1.15rem 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; }
+details.filters > summary { display: grid; gap: .15rem; cursor: pointer; }
+details.filters > summary strong { font-size: .95rem; }
+details.filters > summary .hint { color: var(--muted); font-size: .85rem; font-weight: 400; }
+details.filters > summary .company { color: var(--forest); font-size: .85rem; font-weight: 750; }
+details.filters .filters-body { display: grid; gap: .9rem; margin-top: .9rem; }
+details.filters .live-search { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+details.filters .live-search label { font-size: .88rem; font-weight: 700; }
+details.filters .live-search select { padding: .5rem .7rem; border: 1px solid var(--border); border-radius: .55rem; background: #fff; font: inherit; }
+details.filters .live-search .save { min-height: 2.6rem; padding: .55rem 1rem; border: 0; border-radius: .6rem; color: #fff; background: var(--forest); font: inherit; font-weight: 800; cursor: pointer; }
+details.filters .live-search .save:disabled { opacity: .55; cursor: not-allowed; }
+.admin-spec { display: grid; gap: .7rem; padding: 1.05rem 1.25rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
+.admin-spec .filters-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; }
+.admin-spec .filters-header strong { font-size: .95rem; }
+.admin-spec .filters-header .company { color: var(--forest); font-size: .85rem; font-weight: 750; }
+/* Results view switcher (directive §21/§22): navigation between the two lists — NEVER a third primary CTA, so the
+   active tab is an underline, not a filled forest pill. Higher specificity than the legacy `.list-tabs` rules. */
+.results .list-tabs { display: flex; flex-wrap: wrap; gap: 1.25rem; width: 100%; max-width: 100%; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; }
+.results .list-tab { padding: .55rem 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); background: transparent; font: inherit; font-size: .9rem; font-weight: 750; cursor: pointer; }
+.results .list-tab:hover, .results .list-tab:focus-visible { color: var(--forest); }
+.results .list-tab.active, .results .list-tab[aria-selected="true"] { color: var(--forest); border-bottom-color: var(--forest); background: transparent; }
+.results { gap: .8rem; }
+@media (max-width: 720px) {
+  .direct-hit-row { align-items: stretch; }
+  .direct-hit-row input, .direct-hit-row .secondary, details.filters .live-search select, details.filters .live-search .save { width: 100%; }
+}
 section.state .state-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin-top: .6rem; }
 section.state .state-actions button { min-height: 2.6rem; padding: .6rem 1.05rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--warm-white); color: var(--forest); font: inherit; font-weight: 800; cursor: pointer; }
 section.state .state-actions button:first-child { border: 0; background: var(--forest); color: #fff; }

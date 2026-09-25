@@ -282,7 +282,8 @@ describe('SeapTendersComponent', () => {
     // Saved profile filters are active from the very first fetch (no re-entry into the chat).
     expect(listTenders).toHaveBeenLastCalledWith(expect.objectContaining({ cpvPrefixes: ['45233000'], counties: ['Cluj'] }));
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Filtre avansate');
+    expect(text).toContain('Filtre SEAP');
+    expect(text).toContain('Filtrează manual licitațiile după criterii specifice');
     expect(text).toContain('45233000');
   });
 
@@ -661,7 +662,7 @@ describe('SeapTendersComponent', () => {
     const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
     fixture.detectChanges();
 
-    const details = (fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.advanced')!;
+    const details = (fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.filters')!;
     expect(details).toBeTruthy();
     expect(details.open).toBe(false);
 
@@ -728,7 +729,7 @@ describe('SeapTendersComponent', () => {
 
     actions[1].click();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.advanced')!.open).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.filters')!.open).toBe(true);
 
     actions[0].click();
     fixture.detectChanges();
@@ -821,5 +822,48 @@ describe('SeapTendersComponent', () => {
     // shows the extracted criteria — the feed only applies them when the user confirms with „Caută licitații”.
     expect(matchTenders).toHaveBeenCalledWith(description, []);
     expect((fixture.nativeElement as HTMLElement).textContent ?? '').toContain('90910000');
+  });
+
+  it('renders the directive composition: AI Search → Direct Hit → Filtre SEAP → Rezultate', () => {
+    const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
+    fixture.detectChanges();
+
+    const html = (fixture.nativeElement as HTMLElement).innerHTML;
+    const order = [
+      'Găsește licitații relevante pentru activitatea firmei tale.',
+      'app-seap-match-assistant',
+      'id="direct-hit-title"',
+      'aria-label="Filtre anunțuri"',
+      'id="results-title"'
+    ].map(anchor => html.indexOf(anchor));
+
+    expect(order.every(index => index > -1)).toBe(true);
+    expect([...order].sort((left, right) => left - right)).toEqual(order);
+  });
+
+  it('gives the initial page exactly one primary action and keeps the fast paths secondary', () => {
+    const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    // Only the AI CTA is primary while the description is empty (directive §21) …
+    expect(host.querySelectorAll('button.approve').length).toBe(1);
+    // … the duplicated „Filtre avansate” button next to it is gone (§7 mock) …
+    expect(host.querySelector('.actions button.approve + button.secondary')).toBeNull();
+    // … and Direct Hit renders as a secondary control, not a second primary CTA (§15).
+    expect(host.querySelector('.direct-hit-row button.secondary')).toBeTruthy();
+    expect(host.querySelectorAll('.direct-hit-row button.approve').length).toBe(0);
+  });
+
+  it('reveals the manual filters when the assistant delegates to them', () => {
+    const fixture = setup(vi.fn().mockReturnValue(of([tender])), false);
+    fixture.detectChanges();
+    const assistant = fixture.debugElement.query(By.directive(SeapMatchAssistantComponent))
+      .componentInstance as SeapMatchAssistantComponent;
+
+    assistant.manualSearchRequested.emit();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>('details.filters')!.open).toBe(true);
   });
 });

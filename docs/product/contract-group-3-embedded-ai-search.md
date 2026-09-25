@@ -109,11 +109,58 @@ The redundant “Configurează-ți potrivirea cu AI” link inside the manual fi
 route were removed — the embedded panel on `/seap/tenders` is the single AI search entry (the capability was
 “replaced / moved”), and the only remaining deep link (`?description=` from the marketplace assisted intake) now
 targets `/seap/tenders`. The wrapper component and the transient handoff service were deleted with the route: no second
-entry point, no dead code. The staging Playwright smoke test was updated for the collapsed `Filtre avansate` block it
-now has to open before touching the manual filters.
+entry point, no dead code. The staging Playwright smoke test was updated for the collapsed manual-filters block it now
+has to open before touching the manual filters (that block became „Filtre SEAP” in §13).
 
 The header line „Ai numărul anunțului? Importă-l direct (SCN/CN)” — a second entry to the same Direct Hit capability —
-was removed as well: the inline „Caută direct după număr de anunț:” lookup right under the tabs is the one affordance
+was removed as well: the inline „Caută direct după număr de anunț:” lookup below the AI panel is the one affordance
 for a notice number. The standalone `/seap/direct-hit` route/page therefore has no in-app entry point any more; its
 consolidation (delete vs. re-link) belongs to Group 5 (Direct Hit consolidation).
+
+## 13. UI/UX composition directive (Group 3 Part 2) — binding
+The product owner issued a **mandatory** composition directive for `/seap/tenders`. It is the binding screen contract
+for the page; where it differs from the older §6.x/§7.x/§8 of the UX specification, the UX specification was updated
+(§7.7 unavailable copy, §8 collapsed block header/support line, §9 Direct Hit placement) and this section is
+authoritative for the rest.
+
+### One guided discovery page
+`/seap/tenders` is the SEAP discovery home — one vertical flow, not a filter dashboard:
+
+```
+header → Cum începi (only without a company) → AI SEARCH → DIRECT HIT → FILTRE SEAP (collapsed) → REZULTATE
+```
+
+Visual weight is part of the contract: the AI panel is the **only elevated card**; Direct Hit and the manual filters
+are hairline-separated, chrome-less sections; the results keep their existing cards untouched. Composition changes
+made to honour it:
+
+* the results tab switcher moved out of the middle of the page — it now sits inside `REZULTATE` above the list and is
+  styled as underline navigation, never as a third primary CTA;
+* the manual block is ONE collapsed `<details>` (summary = „Filtre SEAP” + supporting line + company name); radius,
+  CPV, counties, „Salvează filtrele” and the live SEAP search live inside it;
+* Direct Hit renders as a labelled secondary section with a secondary button (`Deschide anunțul`);
+* the header link „Ai numărul anunțului? Importă-l direct (SCN/CN)” was removed — it duplicated the inline lookup;
+* the admin-only „Caiet de sarcini” test surface moved **below** the results so it never interrupts the discovery flow.
+
+### Assistant: one coherent panel
+The assistant is ONE panel whose content changes by state (A description → B interpreting → C clarification →
+D criteria review → E handoff). The conversation and the review sections **stack inside** that panel (no side-by-side
+cards, identical on mobile), the description stays visible in B/C, and `Modifică` returns to A preserving the
+description, the clarification history and the criteria without calling the API again.
+
+Copy/structure as directed: State A keeps only the description + `Caută cu AI` (the duplicate visible field label and
+the `Filtre avansate` shortcut were removed); State C labels `Ai descris:` / `Clarificare N` / `Răspunsul tău:` with
+`Răspunde`; State D is summary → criteria → inline edit (`Adaugă cod CPV` / `Adaugă județ`) → `Caută licitații`
+(primary) + `Modifică` (secondary) → `Salvează pentru căutările viitoare` (tertiary, never a second filled primary);
+AI unavailable shows „Asistentul de potrivire este indisponibil momentan.” with `Folosește filtrele avansate`
+(reveals the collapsed block, never navigates away) + `Încearcă din nou`. **One primary action per state** — asserted
+by the feed spec for the initial state.
+
+### Verification (§27)
+Beyond the unit suite, the page was rendered in real Chromium through a **temporary** mocked-API harness (dev server +
+API interception) and inspected at 1440px in the first-run, with-company and criteria-preview states and at 390px on
+mobile. The harness was deleted before committing (no harness code, no screenshots in the repo). It caught and fixed
+three composition defects that all tests had passed: an empty conversation column in the criteria state, stacked
+full-width review actions instead of the directed inline `[Caută licitații] [Modifică]` pair, and the results tabs
+reading as a filled primary CTA.
 

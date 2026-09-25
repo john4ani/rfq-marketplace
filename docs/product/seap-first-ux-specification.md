@@ -743,7 +743,7 @@ Do not leave the user blocked.
 
 Display:
 
-> Căutarea asistată AI este momentan indisponibilă.
+> Asistentul de potrivire este indisponibil momentan.
 
 Primary fallback:
 
@@ -761,15 +761,15 @@ Manual search remains usable.
 
 Same `/seap/tenders` page.
 
-Collapsed by default.
+Collapsed by default — the WHOLE block (radius, CPV, counties, live search) is hidden behind the summary.
 
 Header:
 
-**Filtre avansate**
+**Filtre SEAP**
 
 Supporting:
 
-> Folosește filtrele manual când vrei control complet asupra căutării.
+> Filtrează manual licitațiile după criterii specifice
 
 ---
 
@@ -832,6 +832,11 @@ Do not silently save.
 ## Location
 
 Inside `/seap/tenders`.
+
+Composition (directive §15): the inline lookup is the ONE affordance for a notice number — it renders as a labelled
+secondary section with a secondary button, directly below the AI panel. The header link „Ai numărul anunțului?” was
+removed (it duplicated this control) and the standalone `/seap/direct-hit` route has no in-app entry point any more;
+its consolidation is Group 5's decision.
 
 Suggested hierarchy:
 

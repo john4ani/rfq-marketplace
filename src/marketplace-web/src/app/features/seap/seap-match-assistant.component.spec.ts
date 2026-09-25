@@ -47,7 +47,7 @@ describe('SeapMatchAssistantComponent', () => {
     component.manualSearchRequested.subscribe(manual);
     fixture.detectChanges();
 
-    expect(textOf(fixture)).toContain('Căutarea asistată AI este momentan indisponibilă.');
+    expect(textOf(fixture)).toContain('Asistentul de potrivire este indisponibil momentan.');
     buttonWith(fixture, 'Folosește filtrele avansate').click();
     expect(manual).toHaveBeenCalledTimes(1);
     expect(buttonWith(fixture, 'Încearcă din nou')).toBeTruthy();
@@ -60,14 +60,14 @@ describe('SeapMatchAssistantComponent', () => {
     fixture.detectChanges();
 
     expect(matchTenders).toHaveBeenCalledWith(expect.stringContaining('drumuri'), []);
-    expect(textOf(fixture)).toContain('Ce ai descris');
+    expect(textOf(fixture)).toContain('Ai descris:');
     expect(textOf(fixture)).toContain('În ce județe cauți licitații?');
 
     const answer = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[aria-label="Răspunsul tău"]')!;
     answer.value = 'În Moldova.';
     answer.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    buttonWith(fixture, 'Continuă').click();
+    buttonWith(fixture, 'Răspunde').click();
     fixture.detectChanges();
 
     expect(matchTenders).toHaveBeenLastCalledWith(expect.stringContaining('drumuri'),

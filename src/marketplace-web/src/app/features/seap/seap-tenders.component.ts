@@ -44,75 +44,37 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
     <app-seap-match-assistant [companyId]="companyId()" [initialDescription]="initialDescription()"
       (searchRequested)="applyAiCriteria($event)" (manualSearchRequested)="revealAdvancedFilters()" />
 
-    <nav class="list-tabs" role="tablist" aria-label="Anunțuri SEAP">
-      <button type="button" class="list-tab" role="tab" [id]="'list-tab-search'" [attr.aria-selected]="listMode() === 'search'" [class.active]="listMode() === 'search'" aria-controls="list-panel-search" (click)="switchListMode('search')">Caută anunțuri SEAP</button>
-      <button type="button" class="list-tab" role="tab" [id]="'list-tab-history'" [attr.aria-selected]="listMode() === 'history'" [class.active]="listMode() === 'history'" aria-controls="list-panel-history" (click)="switchListMode('history')">Oferte Generate</button>
-    </nav>
-
-    <section class="direct-hit" aria-label="Caută direct după numărul anunțului" style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.8rem 1rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface);box-shadow:var(--shadow-soft)">
-      <span style="font-size:.88rem;font-weight:800;color:var(--forest)">Caută direct după număr de anunț:</span>
-      <input #noticeNoInput [value]="noticeNumberInput()" (input)="noticeNumberInput.set($any($event.target).value)" (keyup.enter)="lookupNoticeNumber()"
-        placeholder="ex. SCN1179200" aria-label="Număr anunț SEAP (SCN sau CN)"
-        style="flex:1 1 14rem;min-width:0;padding:.55rem .8rem;border:1px solid var(--border);border-radius:.6rem;font:inherit;background:#fff" />
-      <button type="button" [disabled]="directHitBusy() || !noticeNumberInput().trim()" (click)="lookupNoticeNumber()"
-        style="min-height:2.6rem;padding:.6rem 1.05rem;border:0;border-radius:.6rem;color:#fff;background:var(--forest);font:inherit;font-weight:800;cursor:pointer;flex:0 0 auto"
-        [style.opacity]="noticeNumberInput().trim() && !directHitBusy() ? '1' : '0.55'">
-        {{ directHitBusy() ? 'Se descarcă și se analizează…' : 'Deschide anunțul' }}
-      </button>
+    <section class="direct-hit" aria-labelledby="direct-hit-title">
+      <h2 class="section-label" id="direct-hit-title">Direct Hit</h2>
+      <div class="direct-hit-row">
+        <label for="seap-notice-number">Caută direct după număr de anunț:</label>
+        <input id="seap-notice-number" #noticeNoInput [value]="noticeNumberInput()" (input)="noticeNumberInput.set($any($event.target).value)" (keyup.enter)="lookupNoticeNumber()"
+          placeholder="ex. SCN1179200" aria-label="Număr anunț SEAP (SCN sau CN)" />
+        <button type="button" class="secondary" [disabled]="directHitBusy() || !noticeNumberInput().trim()" (click)="lookupNoticeNumber()">
+          {{ directHitBusy() ? 'Se descarcă și se analizează…' : 'Deschide anunțul' }}
+        </button>
+      </div>
       @if (directHitBusy()) {
-        <p class="note info" style="flex:1 1 100%;margin:0" role="status">Se descarcă și se analizează documentele de pe SEAP — poate dura până la un minut…</p>
+        <p class="note info" role="status">Se descarcă și se analizează documentele de pe SEAP — poate dura până la un minut…</p>
       }
       @if (directHitMessage()) {
-        <p class="note" [class.error]="directHitError()" style="flex:1 1 100%;margin:0" role="status">{{ directHitMessage() }}</p>
+        <p class="note" [class.error]="directHitError()" role="status">{{ directHitMessage() }}</p>
       }
     </section>
 
-    @if (isAdmin()) {
-      <section class="filters" aria-label="Caiet de sarcini — test admin">
-        <div class="filters-header"><strong>Caiet de sarcini — pipeline auto-bid</strong><span class="company">test admin</span></div>
-        @if (companyId(); as companyId) {
-          <div class="upload"><input type="file" accept="application/pdf" (change)="onSpecFileSelected($any($event.target).files?.[0])" aria-label="Alege PDF-ul Caietului de sarcini">
-            <button type="button" [disabled]="!specFile() || specBusy()" (click)="uploadSpecification()">{{ specBusy() ? 'Se procesează…' : 'Încarcă Caietul de sarcini și generează oferta' }}</button></div>
-          <p class="hint">Upload PDF → Azure Document Intelligence → Markdown → propunere tehnică (.docx) + listă de cantități (.xlsx). Procesarea durează de obicei 30–60 de secunde.</p>
-          @if (specBusy()) {
-            <div class="pipeline-progress" role="status" aria-live="polite">
-              <div class="progress-track"><div class="progress-bar"></div></div>
-              <p>{{ specStageLabel() }}</p>
-            </div>
-          }
-          @if (specMessage()) { <p class="note" [class.error]="specError()" role="alert">{{ specMessage() }}</p> }
-          @if (specResult(); as result) {
-            <div class="spec-result">
-              <strong>{{ result.proposalTitle }}</strong>
-              <div class="downloads">
-                <button type="button" [disabled]="!acceptsSpecResponsibility()" (click)="downloadSpecFile('TechnicalProposal')">Descarcă propunerea tehnică (.docx)</button>
-                <button type="button" [disabled]="!acceptsSpecResponsibility()" (click)="downloadSpecFile('BillOfQuantities')">Descarcă lista de cantități (.xlsx)</button>
-              </div>
-              <label class="acceptance"><input type="checkbox" [checked]="acceptsSpecResponsibility()" (change)="acceptsSpecResponsibility.set($any($event.target).checked)" />
-                <span>Îmi asum responsabilitatea verificării și asumării conținutului înainte de semnarea electronică și depunerea în SEAP. CompaSpot este un instrument software de redactare asistată, nu consultanță juridică sau tehnică.</span></label>
-              <button type="button" [disabled]="specBusy()" (click)="regenerateSpecification(companyId)">Regenerează propunerea</button>
-            </div>
-          }
-        } @else {
-          <p class="hint">Admin: pentru testul pipeline-ului ai nevoie de o firmă în cont. Creează/configurează firma din secțiunea „Firma mea".</p>
-        }
-      </section>
-    }
-
     @if (profileLoaded()) {
-      <section class="filters" aria-label="Filtre anunțuri">
-        <div class="filters-header"><strong>Filtre SEAP</strong>
-          @if (companyName(); as name) { <span class="company">{{ name }}</span> }</div>
+      <details class="filters" #advancedFilters [open]="advancedFiltersOpen()" (toggle)="onAdvancedToggle($any($event.target).open)" aria-label="Filtre anunțuri">
+        <summary>
+          <strong>Filtre SEAP</strong>
+          <span class="hint">Filtrează manual licitațiile după criterii specifice</span>
+          @if (companyName(); as name) { <span class="company">{{ name }}</span> }
+        </summary>
+        <div class="filters-body">
         <label class="check radius">
           <input type="checkbox" [checked]="radiusActive()" [disabled]="!county()" (change)="toggleRadius()" />
           {{ county() ? 'Doar anunțurile în raza de ' + radiusKm() + ' km de ' + county() : 'Filtru pe rază indisponibil — firma nu are județ configurat' }}
           <small class="radius-hint">Raza se editează din Cont → Firma → setările firmei.</small>
         </label>
-        <details class="advanced" #advancedFilters [open]="advancedFiltersOpen()" (toggle)="onAdvancedToggle($any($event.target).open)">
-          <summary>
-            <strong>Filtre avansate</strong>
-            <span class="hint">Folosește filtrele manual când vrei control complet asupra căutării.</span>
-          </summary>
           @if (companyId(); as companyId) {
             <div class="advanced-editor">
               <div class="advanced-field"><label>Coduri CPV</label>
@@ -145,8 +107,8 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
           } @else {
             <p class="hint">Adaugă o firmă pentru a salva filtre avansate.</p>
           }
-          <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:1rem">
-            <label for="seap-search-period" style="font-weight:700;font-size:.88rem">Perioadă</label>
+          <div class="live-search">
+            <label for="seap-search-period">Perioadă</label>
             <select id="seap-search-period" [value]="searchPeriod()" (change)="searchPeriod.set($any($event.target).value)" aria-label="Perioada căutării în SEAP">
               <option value="current-year">Anul curent ({{ currentYear() }})</option>
               <option value="all">Tot istoricul</option>
@@ -154,51 +116,20 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
             <button type="button" class="save" (click)="searchInSeap()" [disabled]="searching() || loading()">{{ searching() ? 'Se caută în SEAP…' : 'Caută în SEAP' }}</button>
           </div>
           @if (searchMessage()) { <p class="note" [class.error]="searchError()" role="status">{{ searchMessage() }}</p> }
-        </details>
-      </section>
+        </div>
+      </details>
     }
 
-    @if (loading()) {
-      <div class="skeleton-rows" role="status" aria-label="Se încarcă anunțurile">
-        @for (row of skeletonRows(); track row) {
-          <div class="card skeleton-card" aria-hidden="true">
-            <div class="sk-block"><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
-            <span class="sk sk-pill"></span>
-          </div>
-        }
-      </div>
-    } @else {
-      @if (searching()) {
-        <p class="note info search-status" role="status">Căutăm în SEAP — verificăm anunțuri noi potrivite. Poți continua să folosești filtrele.</p>
-      }
-      @if (error() && !searching()) {
-        <section class="state" role="alert"><strong>Anunțurile nu au putut fi încărcate.</strong><button type="button" (click)="load()">Încearcă din nou</button></section>
-      } @else if (tenders().length === 0 && !searching()) {
-        @if (aiEmptyState()) {
-          <section class="state" role="status">
-            <strong>Nu am găsit licitații care corespund criteriilor.</strong>
-            @if (activeFilterSummary(); as summary) { <p class="filter-summary">Filtre active: {{ summary }}</p> }
-            <div class="state-actions">
-              <button type="button" (click)="searchInSeap()" [disabled]="searching()">Caută în SEAP</button>
-              <button type="button" (click)="revealAdvancedFilters()">Modifică filtrele</button>
-            </div>
-          </section>
-        } @else {
-          <section class="state"><strong>{{ emptyStateTitle() }}</strong><p>{{ emptyStateHint() }}</p>@if (activeFilterSummary(); as summary) { <p class="filter-summary">Filtre active: {{ summary }}</p> }</section>
-        }
-      } @else if (tenders().length > 0) {
-        @for (tender of tenders(); track tender.id) {
-          <a class="card" [routerLink]="['/seap/tenders', tender.id]">
-            <div><h2>{{ tender.title }}</h2>
-              <p>{{ tender.buyerName }}{{ tender.county ? ' · ' + tender.county : '' }}{{ tender.category?.name ? ' · ' + tender.category?.name : '' }}</p>
-              <p>{{ tender.cpvNames[0] || tender.cpvCodes.join(', ') || 'fără CPV' }}{{ tender.estimatedValue !== null ? ' · ' + (tender.estimatedValue | number:'1.0-0':'ro') + ' ' + (tender.currency ?? 'RON') : '' }}</p>
-              <p>Termen: {{ tender.deadline | date:'dd.MM.yyyy, HH:mm' }}</p></div>
-            <span class="pill" [class.ready]="tender.status === 'ReadyForBidding'" [class.done]="tender.status === 'BidGenerated'">{{ statusLabel(tender.status) }}</span>
-          </a>
-        }
-      }
-      @if (searching()) {
-        <div class="skeleton-rows" role="status" aria-label="Se caută în SEAP">
+    <section class="results" aria-labelledby="results-title">
+      <h2 class="section-label" id="results-title">Rezultate</h2>
+
+      <nav class="list-tabs" role="tablist" aria-label="Anunțuri SEAP">
+        <button type="button" class="list-tab" role="tab" [id]="'list-tab-search'" [attr.aria-selected]="listMode() === 'search'" [class.active]="listMode() === 'search'" aria-controls="list-panel-search" (click)="switchListMode('search')">Caută anunțuri SEAP</button>
+        <button type="button" class="list-tab" role="tab" [id]="'list-tab-history'" [attr.aria-selected]="listMode() === 'history'" [class.active]="listMode() === 'history'" aria-controls="list-panel-history" (click)="switchListMode('history')">Oferte Generate</button>
+      </nav>
+
+      @if (loading()) {
+        <div class="skeleton-rows" role="status" aria-label="Se încarcă anunțurile">
           @for (row of skeletonRows(); track row) {
             <div class="card skeleton-card" aria-hidden="true">
               <div class="sk-block"><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
@@ -206,7 +137,79 @@ const FIRST_RUN_HINT_KEY = 'compaspot.seap.firstRunHintDismissed';
             </div>
           }
         </div>
+      } @else {
+        @if (searching()) {
+          <p class="note info search-status" role="status">Căutăm în SEAP — verificăm anunțuri noi potrivite. Poți continua să folosești filtrele.</p>
+        }
+        @if (error() && !searching()) {
+          <section class="state" role="alert"><strong>Anunțurile nu au putut fi încărcate.</strong><button type="button" (click)="load()">Încearcă din nou</button></section>
+        } @else if (tenders().length === 0 && !searching()) {
+          @if (aiEmptyState()) {
+            <section class="state" role="status">
+              <strong>Nu am găsit licitații care corespund criteriilor.</strong>
+              @if (activeFilterSummary(); as summary) { <p class="filter-summary">Filtre active: {{ summary }}</p> }
+              <div class="state-actions">
+                <button type="button" (click)="searchInSeap()" [disabled]="searching()">Caută în SEAP</button>
+                <button type="button" (click)="revealAdvancedFilters()">Modifică filtrele</button>
+              </div>
+            </section>
+          } @else {
+            <section class="state"><strong>{{ emptyStateTitle() }}</strong><p>{{ emptyStateHint() }}</p>@if (activeFilterSummary(); as summary) { <p class="filter-summary">Filtre active: {{ summary }}</p> }<div class="state-actions"><button type="button" (click)="revealAdvancedFilters()">Deschide filtrele</button></div></section>
+          }
+        } @else if (tenders().length > 0) {
+          @for (tender of tenders(); track tender.id) {
+            <a class="card" [routerLink]="['/seap/tenders', tender.id]">
+              <div><h2>{{ tender.title }}</h2>
+                <p>{{ tender.buyerName }}{{ tender.county ? ' · ' + tender.county : '' }}{{ tender.category?.name ? ' · ' + tender.category?.name : '' }}</p>
+                <p>{{ tender.cpvNames[0] || tender.cpvCodes.join(', ') || 'fără CPV' }}{{ tender.estimatedValue !== null ? ' · ' + (tender.estimatedValue | number:'1.0-0':'ro') + ' ' + (tender.currency ?? 'RON') : '' }}</p>
+                <p>Termen: {{ tender.deadline | date:'dd.MM.yyyy, HH:mm' }}</p></div>
+              <span class="pill" [class.ready]="tender.status === 'ReadyForBidding'" [class.done]="tender.status === 'BidGenerated'">{{ statusLabel(tender.status) }}</span>
+            </a>
+          }
+        }
+        @if (searching()) {
+          <div class="skeleton-rows" role="status" aria-label="Se caută în SEAP">
+            @for (row of skeletonRows(); track row) {
+              <div class="card skeleton-card" aria-hidden="true">
+                <div class="sk-block"><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>
+                <span class="sk sk-pill"></span>
+              </div>
+            }
+          </div>
+        }
       }
+    </section>
+
+    @if (isAdmin()) {
+      <section class="admin-spec" aria-label="Caiet de sarcini — test admin">
+        <div class="filters-header"><strong>Caiet de sarcini — pipeline auto-bid</strong><span class="company">test admin</span></div>
+        @if (companyId(); as companyId) {
+          <div class="upload"><input type="file" accept="application/pdf" (change)="onSpecFileSelected($any($event.target).files?.[0])" aria-label="Alege PDF-ul Caietului de sarcini">
+            <button type="button" [disabled]="!specFile() || specBusy()" (click)="uploadSpecification()">{{ specBusy() ? 'Se procesează…' : 'Încarcă Caietul de sarcini și generează oferta' }}</button></div>
+          <p class="hint">Upload PDF → Azure Document Intelligence → Markdown → propunere tehnică (.docx) + listă de cantități (.xlsx). Procesarea durează de obicei 30–60 de secunde.</p>
+          @if (specBusy()) {
+            <div class="pipeline-progress" role="status" aria-live="polite">
+              <div class="progress-track"><div class="progress-bar"></div></div>
+              <p>{{ specStageLabel() }}</p>
+            </div>
+          }
+          @if (specMessage()) { <p class="note" [class.error]="specError()" role="alert">{{ specMessage() }}</p> }
+          @if (specResult(); as result) {
+            <div class="spec-result">
+              <strong>{{ result.proposalTitle }}</strong>
+              <div class="downloads">
+                <button type="button" [disabled]="!acceptsSpecResponsibility()" (click)="downloadSpecFile('TechnicalProposal')">Descarcă propunerea tehnică (.docx)</button>
+                <button type="button" [disabled]="!acceptsSpecResponsibility()" (click)="downloadSpecFile('BillOfQuantities')">Descarcă lista de cantități (.xlsx)</button>
+              </div>
+              <label class="acceptance"><input type="checkbox" [checked]="acceptsSpecResponsibility()" (change)="acceptsSpecResponsibility.set($any($event.target).checked)" />
+                <span>Îmi asum responsabilitatea verificării și asumării conținutului înainte de semnarea electronică și depunerea în SEAP. CompaSpot este un instrument software de redactare asistată, nu consultanță juridică sau tehnică.</span></label>
+              <button type="button" [disabled]="specBusy()" (click)="regenerateSpecification(companyId)">Regenerează propunerea</button>
+            </div>
+          }
+        } @else {
+          <p class="hint">Admin: pentru testul pipeline-ului ai nevoie de o firmă în cont. Creează/configurează firma din secțiunea „Firma mea".</p>
+        }
+      </section>
     }
   </section>`,
   styleUrl: './seap-tenders.component.scss'

@@ -8,7 +8,7 @@ import { signIn } from './helpers/login';
  * PostgreSQL.
  *
  * Mapping onto the current UI: the manual filters are collapsed (Group 3), so the test opens
- * „Filtre avansate" first, adds the county (Județe → „Suceava" + „Adaugă") and triggers the live
+ * „Filtre SEAP" first, adds the county (Județe → „Suceava" + „Adaugă") and triggers the live
  * on-demand search with the „Caută în SEAP" button. Results render as tender cards (`a.card`)
  * and the embedded AI search panel must be mounted on the same page.
  *
@@ -27,11 +27,11 @@ test('live SEAP search (Suceava) returns at least one tender', async ({ page }) 
   // Group 3 makes the embedded AI search panel the primary discovery entry — it must always be mounted.
   await expect(page.locator('app-seap-match-assistant')).toBeVisible({ timeout: 30_000 });
 
-  // The manual filters sit in a collapsed „Filtre avansate” block (UX spec §8), so open it first.
-  await expect(page.locator('section.filters[aria-label="Filtre anunțuri"]')).toBeVisible({
+  // The manual filters sit in the collapsed „Filtre SEAP” block (directive §16), so open it first.
+  await expect(page.locator('details.filters[aria-label="Filtre anunțuri"]')).toBeVisible({
     timeout: 30_000,
   });
-  const advanced = page.locator('section.filters details.advanced');
+  const advanced = page.locator('details.filters');
   await expect(advanced).not.toHaveAttribute('open', '');
   await advanced.locator('summary').click();
   await expect(advanced).toHaveAttribute('open', '');
@@ -70,7 +70,7 @@ test('live SEAP search (Suceava) returns at least one tender', async ({ page }) 
   expect(Number(countMatch![1])).toBeGreaterThan(0);
 
   // „Tabelul" de rezultate: the feed must render at least one tender card.
-  const cards = page.locator('section.page > a.card');
+  const cards = page.locator('section.results > a.card');
   await expect(cards.first()).toBeVisible({ timeout: 30_000 });
   expect(await cards.count()).toBeGreaterThan(0);
 });
