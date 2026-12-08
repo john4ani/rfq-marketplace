@@ -17,6 +17,9 @@ artifacts/
 **/dist/
 **/.angular/
 coverage/
+**/playwright-report/
+**/test-results/
+tools/**/corpus/
 
 # Local configuration and secrets
 .env
